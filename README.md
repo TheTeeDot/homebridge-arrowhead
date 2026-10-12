@@ -64,6 +64,3 @@ sudo npm install -g github:theteedot/homebridge-arrowhead
 sudo npm install -g ./homebridge-arrowhead-0.3.0.tgz
 ```
 The platform name in `config.json` stays `"platform": "ArrowheadECi"`.
-
-## Renamed from `homebridge-arrowhead-eci`
-Uninstall the old package first (`sudo npm uninstall -g homebridge-arrowhead-eci`), then install this one. Homebridge keys cached accessories by plugin name, so tiles from the old package may need removing once (Homebridge UI -> Settings -> Remove single cached accessory, or "Reset Homebridge Accessory"), then re-adding in Apple Home.
