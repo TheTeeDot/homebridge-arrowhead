@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.3
+- Node.js 24 support: `engines` now allows `^24.0.0`; CI runs Node 18, 20, 22 and 24. The code uses no APIs removed or deprecated in Node 24 (tests also pass with `--throw-deprecation`).
+- CI: `actions/checkout@v6` and `actions/setup-node@v6` (native Node 24 runtime, clears the "Node.js 20 is deprecated" warning).
+- CI: runner pinned to `ubuntu-24.04` (clears the `ubuntu-latest` -> Ubuntu 26 migration warning) with extra `ubuntu-26.04` jobs on Node 22 and 24 to test the new image early.
+- CI: least-privilege `permissions: contents: read`, job timeout, manual trigger, and Dependabot for action versions.
+
 ## 0.3.2
 - Removed the `maintainers` field added in 0.3.1: it had no effect. The Homebridge UI shows the "@name" on a plugin card from the npm registry's maintainer list, so it stays blank until the package is published to npm.
 
