@@ -1,15 +1,33 @@
 name: test
-on: [push, pull_request]
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
 jobs:
   test:
-    runs-on: ubuntu-latest
+    name: test (node ${{ matrix.node }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
     strategy:
+      fail-fast: false
       matrix:
-        node: [18, 20, 22]
+        # Pinned runner image: `ubuntu-latest` moves to Ubuntu 26.04 between 2026-10-19 and 2026-11-19.
+        os: [ubuntu-24.04]
+        node: [18, 20, 22, 24]
+        include:
+          # Also try the new Ubuntu 26.04 image ahead of the migration.
+          - { os: ubuntu-26.04, node: 22 }
+          - { os: ubuntu-26.04, node: 24 }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: ${{ matrix.node }}
+      - run: node --version
       - run: npm run check
       - run: npm test
