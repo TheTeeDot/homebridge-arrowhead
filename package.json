@@ -1,0 +1,42 @@
+{
+  "name": "homebridge-arrowhead",
+  "displayName": "Arrowhead ECi Alarm",
+  "version": "0.3.2",
+  "description": "Homebridge plugin for Arrowhead ECi Series alarm panels (Serial over IP). Areas, zones and outputs in HomeKit.",
+  "license": "MIT",
+  "author": {
+    "name": "theteedot",
+    "url": "https://github.com/theteedot"
+  },
+  "homepage": "https://github.com/theteedot/homebridge-arrowhead#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/theteedot/homebridge-arrowhead.git"
+  },
+  "bugs": {
+    "url": "https://github.com/theteedot/homebridge-arrowhead/issues"
+  },
+  "keywords": [
+    "homebridge-plugin",
+    "arrowhead",
+    "eci",
+    "alarm",
+    "security-system"
+  ],
+  "main": "src/index.js",
+  "engines": {
+    "node": "^18.20.4 || ^20.15.1 || ^22.0.0",
+    "homebridge": "^1.8.0 || ^2.0.0-beta.0"
+  },
+  "scripts": {
+    "check": "for f in src/*.js; do node --check $f || exit 1; done",
+    "test": "node test/client.test.js && node test/platform.smoke.js && node test/flap.test.js && node test/idle.test.js"
+  },
+  "files": [
+    "src",
+    "config.schema.json",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ]
+}

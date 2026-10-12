@@ -1,0 +1,194 @@
+{
+  "pluginAlias": "ArrowheadECi",
+  "pluginType": "platform",
+  "singular": true,
+  "schema": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "title": "Name",
+        "type": "string",
+        "default": "Arrowhead Alarm"
+      },
+      "host": {
+        "title": "Panel IP address",
+        "type": "string",
+        "format": "hostname",
+        "required": true
+      },
+      "port": {
+        "title": "Port",
+        "type": "integer",
+        "default": 9000
+      },
+      "userPin": {
+        "title": "User number and PIN",
+        "type": "string",
+        "default": "1 123",
+        "description": "Format: '<user number> <PIN>', e.g. '1 123'. The panel has no login - this is only used for DISARM."
+      },
+      "areas": {
+        "title": "Areas",
+        "type": "array",
+        "default": [
+          1
+        ],
+        "items": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32
+        },
+        "description": "Active area numbers (1-32)."
+      },
+      "zones": {
+        "title": "Zones",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "number": {
+              "title": "Zone number",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 248,
+              "required": true
+            },
+            "name": {
+              "title": "Name",
+              "type": "string",
+              "required": true
+            },
+            "type": {
+              "title": "Sensor type",
+              "type": "string",
+              "default": "contact",
+              "oneOf": [
+                {
+                  "title": "Contact (door/window)",
+                  "enum": [
+                    "contact"
+                  ]
+                },
+                {
+                  "title": "Motion (PIR)",
+                  "enum": [
+                    "motion"
+                  ]
+                },
+                {
+                  "title": "Smoke",
+                  "enum": [
+                    "smoke"
+                  ]
+                },
+                {
+                  "title": "Leak",
+                  "enum": [
+                    "leak"
+                  ]
+                }
+              ]
+            },
+            "area": {
+              "title": "Area (optional)",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 32,
+              "description": "Limits 'triggered' to this area. Leave empty if unsure."
+            }
+          }
+        }
+      },
+      "outputs": {
+        "title": "Outputs (switches)",
+        "type": "array",
+        "items": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32
+        }
+      },
+      "exposeBypassSwitches": {
+        "title": "Expose zone bypass switches",
+        "type": "boolean",
+        "default": false
+      },
+      "exposeKeypadAlarms": {
+        "title": "Expose panic / fire / medical switches",
+        "type": "boolean",
+        "default": false,
+        "description": "Requires firmware 10.3.50+ (MODE 4). These trigger REAL alarms."
+      },
+      "pollIntervalSeconds": {
+        "title": "Keep-alive interval when idle (s)",
+        "type": "integer",
+        "default": 30,
+        "minimum": 2,
+        "description": "STATUS is sent only if nothing else was sent for this long. Panels with a short Serial over IP idle timeout (P25E21E) need a smaller value."
+      },
+      "commandTimeoutMs": {
+        "title": "Command timeout (ms)",
+        "type": "integer",
+        "default": 8000,
+        "minimum": 500
+      },
+      "debugProtocol": {
+        "title": "Log raw panel traffic",
+        "type": "boolean",
+        "default": false
+      },
+      "exposeMainPanel": {
+        "title": "Expose whole-system security panel",
+        "type": "boolean",
+        "default": true,
+        "description": "ARMAWAY / ARMSTAY / DISARM for all areas. Works without P74E/P76E."
+      },
+      "exposeAreaPanels": {
+        "title": "Expose per-area security panels",
+        "type": "boolean",
+        "description": "Default: on when more than one area. Arming uses ARMAREA/STAYAREA (MODE 4; panel needs P74E/P76E) and disarm uses a MODE 2 sequence."
+      },
+      "exposeSystemSensors": {
+        "title": "Expose AC power, battery, phone line and tamper",
+        "type": "boolean",
+        "default": true
+      },
+      "autoDiscoverZones": {
+        "title": "Auto-discover zones",
+        "type": "boolean",
+        "default": false,
+        "description": "Reads zone lists from the panel (P4075E<area>?) and adds any zones not listed above as contact sensors."
+      },
+      "commandSettleMs": {
+        "title": "Pause before each command (ms)",
+        "type": "integer",
+        "default": 800,
+        "minimum": 0,
+        "description": "Lets stray replies drain, as the Home Assistant integration does. Lower = faster but riskier."
+      },
+      "quietReconnects": {
+        "title": "Quiet reconnect logging",
+        "type": "boolean",
+        "default": true,
+        "description": "Log routine drops/reconnects at debug level. Still warns for outages longer than the limit below, or repeated drops."
+      },
+      "disconnectWarnSeconds": {
+        "title": "Warn if panel unreachable for (s)",
+        "type": "integer",
+        "default": 30,
+        "minimum": 5
+      },
+      "adaptiveKeepAlive": {
+        "title": "Learn the panel's idle timeout",
+        "type": "boolean",
+        "default": true,
+        "description": "If the panel repeatedly closes the connection after the same period of silence, shorten the keep-alive automatically."
+      }
+    },
+    "required": [
+      "host",
+      "userPin",
+      "areas"
+    ]
+  }
+}

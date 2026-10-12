@@ -1,0 +1,69 @@
+# homebridge-arrowhead
+
+Homebridge plugin for **Arrowhead ECi Series** alarm panels over Serial-over-IP (plain TCP, default port 9000).
+Maintained by [@theteedot](https://github.com/theteedot). Ported from [thanoskas/arrowhead_alarm](https://github.com/thanoskas/arrowhead_alarm) (Home Assistant integration, MIT).
+The wire protocol here is taken from that project's source and its real-capture tests - but **this plugin has not yet been run against a physical panel**. Test with the alarm disarmed and treat it as a convenience, never your only way to arm or to be notified.
+
+## Panel setup
+- `P201E4E` - enable **Serial over IP**; note IP and port.
+- Serial over IP authentication (Arrowhead ECi install manual, V10.3.43): the on/off switch is **`P25E18E` option 3 "Serial over IP Authentication Required"**, with user name `P25E19E`, password `P25E20E` and **`P25E21E` "Serial over IP User Timeout"** (default 300 s, range 10-600 s). This plugin sends no credentials, so leave option 3 **off**. If it is on, the panel drops the connection after the idle timeout, and a value as low as 10 s produces constant reconnects (the plugin's adaptive keep-alive works around this, but fixing the panel setting is better). The Home Assistant README is inconsistent about this setting and cites "P25E19-21E Option C".
+- Per-area arming (optional per-area panels) needs MODE 4 (firmware 10.3.50+) and `P74E` (away) / `P76E` (stay) programmed, otherwise the panel answers `ERR 2`.
+- The PIN is only used for DISARM and is sent in clear text. Keep the panel on a trusted VLAN.
+
+## HomeKit mapping
+| ECi | HomeKit |
+|---|---|
+| Whole system (`ARMAWAY` / `ARMSTAY` / `DISARM <user> <pin>`) | Security System (Away / Stay / Night -> Stay / Off) |
+| Each area (opt-in, default on if >1 area): `ARMAREA` / `STAYAREA`, disarm via `MODE 2` sequence | Security System per area |
+| Zone | Contact / Motion / Smoke / Leak sensor, Fault (trouble, RF supervision), Low Battery |
+| Output | Switch (`OUTPUTON` / `OUTPUTOFF`) |
+| Zone bypass (opt-in) | Switch (`BYPASS 003` / `UNBYPASS 003`) |
+| Panic / Fire / Medical (opt-in, MODE 4) | Momentary switches - **trigger real alarms** |
+| Mains, battery, phone line, tamper | Panel Status accessory (AC Power, Phone Line, Tamper contacts + Battery) |
+
+Behaviour notes
+- **Arming**: the panel acknowledges, runs an exit delay (~30 s) and only then reports armed. HomeKit shows "Arming..." while target and current differ.
+- **Triggered** = a zone alarm (`ZA`) is active. Scoped to an area only if you set `area` on the zone; otherwise every area shows triggered.
+- If the panel is unreachable, tiles show **No Response** instead of stale state.
+- Not exposed: entry-delay state, "ready to arm" (no HomeKit equivalent).
+
+## Config
+```json
+{
+  "platform": "ArrowheadECi",
+  "name": "Alarm",
+  "host": "192.168.1.50",
+  "port": 9000,
+  "userPin": "1 1234",
+  "areas": [1, 2],
+  "zones": [
+    { "number": 1, "name": "Front Door", "type": "contact", "area": 1 },
+    { "number": 2, "name": "Lounge PIR", "type": "motion", "area": 1 }
+  ],
+  "outputs": [1, 2],
+  "autoDiscoverZones": false,
+  "debugProtocol": false
+}
+```
+`userPin` is `"<user number> <PIN>"` (with the space). Turn on `debugProtocol` to log every line to/from the panel (PIN is masked).
+
+## Reconnects
+The plugin sends a keep-alive `STATUS` only when it has been idle for `pollIntervalSeconds` (default 30). If the panel keeps closing the link after the same period of silence, the plugin learns it and shortens the keep-alive automatically (`adaptiveKeepAlive`). Firmware 10.3.61 answers `STATUS` without "disarmed" / "closed zone" lines, so on every (re)connect the plugin clears its armed/open state and waits (up to 5 s) for each area's ready marker before reporting status; tiles show "No Response" until then.
+
+## Develop
+```
+npm run check
+npm test     # mock panel replaying the real captures + fake-HAP platform smoke test
+```
+See `PROGRESS.md` for the analysis log and open questions.
+
+## Install from GitHub
+```
+sudo npm install -g github:theteedot/homebridge-arrowhead
+# or from a release tarball:
+sudo npm install -g ./homebridge-arrowhead-0.3.0.tgz
+```
+The platform name in `config.json` stays `"platform": "ArrowheadECi"`.
+
+## Renamed from `homebridge-arrowhead-eci`
+Uninstall the old package first (`sudo npm uninstall -g homebridge-arrowhead-eci`), then install this one. Homebridge keys cached accessories by plugin name, so tiles from the old package may need removing once (Homebridge UI -> Settings -> Remove single cached accessory, or "Reset Homebridge Accessory"), then re-adding in Apple Home.

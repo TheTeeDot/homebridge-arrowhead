@@ -1,0 +1,212 @@
+'use strict';
+
+function ensureService(accessory, ServiceType, name, subtype) {
+  const svc = (subtype ? accessory.getServiceById(ServiceType, subtype) : accessory.getService(ServiceType))
+    || accessory.addService(ServiceType, name, subtype);
+  svc.setCharacteristic(accessory.platformApi.hap.Characteristic.Name, name);
+  return svc;
+}
+
+function setInfo(accessory, api, model, serial) {
+  const { Service, Characteristic } = api.hap;
+  accessory.getService(Service.AccessoryInformation)
+    .setCharacteristic(Characteristic.Manufacturer, 'Arrowhead Alarm Products')
+    .setCharacteristic(Characteristic.Model, model)
+    .setCharacteristic(Characteristic.SerialNumber, serial);
+}
+
+/** Base: common HAP error helpers. A disconnected panel shows as "No Response" rather than stale data. */
+class Base {
+  constructor(platform) {
+    this.platform = platform;
+    const { Characteristic, HapStatusError, HAPStatus } = platform.api.hap;
+    this.C = Characteristic;
+    this.fail = () => new HapStatusError(HAPStatus.SERVICE_COMMUNICATION_FAILURE);
+  }
+  online() { if (!this.platform.isOnline()) throw this.fail(); }
+  get(fn) { return () => { this.online(); return fn(); }; }
+}
+
+// ---------------------------------------------------------------- Security system (main panel / area)
+class SecurityAccessory extends Base {
+  constructor(platform, accessory, serial, area) {
+    super(platform);
+    this.area = area; // set before refresh() runs below
+    const { Service, Characteristic: C } = platform.api.hap;
+    setInfo(accessory, platform.api, 'ECi Security System', serial);
+    this.current = C.SecuritySystemCurrentState.DISARMED;
+    this.target = C.SecuritySystemTargetState.DISARM;
+    this.svc = ensureService(accessory, Service.SecuritySystem, accessory.displayName);
+    this.svc.getCharacteristic(C.SecuritySystemCurrentState).onGet(this.get(() => this.current));
+    this.svc.getCharacteristic(C.SecuritySystemTargetState).onGet(this.get(() => this.target)).onSet((v) => this._set(v));
+    this.svc.getCharacteristic(C.StatusTampered).onGet(this.get(() => (platform.state.system.tamper ? 1 : 0)));
+    this.refresh();
+  }
+
+  async _set(value) {
+    const T = this.C.SecuritySystemTargetState;
+    this.online();
+    this.target = value;
+    try {
+      if (value === T.DISARM) await this.disarm();
+      else if (value === T.AWAY_ARM) await this.armAway();
+      else await this.armStay(); // STAY_ARM and NIGHT_ARM
+      this.platform.resync('after-command', 3000);
+    } catch (e) {
+      this.platform.log.error(`${this.svc.displayName}: ${e.message}`);
+      this.refresh();
+      throw this.fail();
+    }
+  }
+
+  refresh() {
+    const C = this.C, CS = C.SecuritySystemCurrentState, T = C.SecuritySystemTargetState;
+    const s = this.status();
+    if (s === 'triggered') this.current = CS.ALARM_TRIGGERED;
+    else if (s === 'arming_away') this.target = T.AWAY_ARM;      // current unchanged -> Home shows "Arming..."
+    else if (s === 'arming_stay') this.target = T.STAY_ARM;
+    else if (s === 'armed_away') { this.current = CS.AWAY_ARM; this.target = T.AWAY_ARM; }
+    else if (s === 'armed_stay') { this.current = CS.STAY_ARM; this.target = T.STAY_ARM; }
+    else { this.current = CS.DISARMED; this.target = T.DISARM; }
+    this.svc.updateCharacteristic(C.SecuritySystemCurrentState, this.current);
+    this.svc.updateCharacteristic(C.SecuritySystemTargetState, this.target);
+    this.svc.updateCharacteristic(C.StatusTampered, this.platform.state.system.tamper ? 1 : 0);
+  }
+}
+
+class MainPanelAccessory extends SecurityAccessory {
+  constructor(platform, accessory) { super(platform, accessory, 'main', undefined); }
+  status() { return this.platform.state.mainStatus(this.platform.areas); }
+  armAway() { return this.platform.client.armAwayAll(); }
+  armStay() { return this.platform.client.armStayAll(); }
+  disarm() { return this.platform.client.disarmAll(); }
+}
+
+class AreaAccessory extends SecurityAccessory {
+  constructor(platform, accessory, area) { super(platform, accessory, `area-${area}`, area); }
+  status() { return this.platform.state.areaStatus(this.area); }
+  armAway() { return this.platform.client.armAwayArea(this.area); }
+  armStay() { return this.platform.client.armStayArea(this.area); }
+  disarm() { return this.platform.client.disarmArea(this.area); }
+}
+// ---------------------------------------------------------------- Zone sensor
+class ZoneAccessory extends Base {
+  constructor(platform, accessory, zone) {
+    super(platform);
+    const { Service, Characteristic: C } = platform.api.hap;
+    this.zone = zone;
+    setInfo(accessory, platform.api, `ECi Zone (${zone.type})`, `zone-${zone.number}`);
+    const T = { contact: Service.ContactSensor, motion: Service.MotionSensor, smoke: Service.SmokeSensor, leak: Service.LeakSensor }[zone.type] || Service.ContactSensor;
+    this.svc = ensureService(accessory, T, accessory.displayName);
+    this.svc.getCharacteristic(this._char()).onGet(this.get(() => this._value()));
+    this.svc.getCharacteristic(C.StatusFault).onGet(this.get(() => this._fault()));
+    this.svc.getCharacteristic(C.StatusLowBattery).onGet(this.get(() => this._lowBat()));
+  }
+  get z() { return this.platform.state._zone(this.zone.number); }
+  _char() {
+    const C = this.C;
+    return { contact: C.ContactSensorState, motion: C.MotionDetected, smoke: C.SmokeDetected, leak: C.LeakDetected }[this.zone.type] || C.ContactSensorState;
+  }
+  _value() {
+    const z = this.z;
+    switch (this.zone.type) {
+      case 'motion': return !!(z.open || z.alarm);
+      case 'smoke': case 'leak': return z.open || z.alarm ? 1 : 0;
+      default: return z.open ? 1 : 0; // CONTACT_NOT_DETECTED (1) = open
+    }
+  }
+  _fault() { const z = this.z; return z.trouble || z.supervisionFail ? 1 : 0; }
+  _lowBat() { return this.z.batteryLow ? 1 : 0; }
+  refresh() {
+    this.svc.updateCharacteristic(this._char(), this._value());
+    this.svc.updateCharacteristic(this.C.StatusFault, this._fault());
+    this.svc.updateCharacteristic(this.C.StatusLowBattery, this._lowBat());
+  }
+}
+
+// ---------------------------------------------------------------- Output / bypass switches
+class OutputAccessory extends Base {
+  constructor(platform, accessory, output) {
+    super(platform);
+    const { Service, Characteristic: C } = platform.api.hap;
+    this.output = output;
+    setInfo(accessory, platform.api, 'ECi Output', `output-${output}`);
+    this.svc = ensureService(accessory, Service.Switch, accessory.displayName);
+    this.svc.getCharacteristic(C.On).onGet(this.get(() => this._on())).onSet(async (v) => {
+      this.online();
+      try { await platform.client.setOutput(output, !!v); }
+      catch (e) { platform.log.error(`Output ${output}: ${e.message}`); throw this.fail(); }
+    });
+  }
+  _on() { return !!this.platform.state.outputs.get(this.output); }
+  refresh() { this.svc.updateCharacteristic(this.C.On, this._on()); }
+}
+
+class BypassAccessory extends Base {
+  constructor(platform, accessory, zone) {
+    super(platform);
+    const { Service, Characteristic: C } = platform.api.hap;
+    this.zone = zone;
+    setInfo(accessory, platform.api, 'ECi Zone Bypass', `bypass-${zone.number}`);
+    this.svc = ensureService(accessory, Service.Switch, accessory.displayName);
+    this.svc.getCharacteristic(C.On).onGet(this.get(() => this._on())).onSet(async (v) => {
+      this.online();
+      try { await platform.client.setBypass(zone.number, !!v); }
+      catch (e) { platform.log.error(`Bypass zone ${zone.number}: ${e.message}`); throw this.fail(); }
+    });
+  }
+  _on() { return !!this.platform.state._zone(this.zone.number).bypassed; }
+  refresh() { this.svc.updateCharacteristic(this.C.On, this._on()); }
+}
+
+// ---------------------------------------------------------------- Keypad alarms (momentary)
+class KeypadAlarmAccessory extends Base {
+  constructor(platform, accessory, kind) {
+    super(platform);
+    const { Service, Characteristic: C } = platform.api.hap;
+    setInfo(accessory, platform.api, 'ECi Keypad Alarm', `keypad-${kind}`);
+    const svc = ensureService(accessory, Service.Switch, accessory.displayName);
+    svc.getCharacteristic(C.On).onGet(() => false).onSet(async (v) => {
+      if (!v) return;
+      this.online();
+      try { await platform.client.keypadAlarm(kind); }
+      catch (e) { platform.log.error(`Keypad ${kind} alarm: ${e.message}`); throw this.fail(); }
+      finally { setTimeout(() => svc.updateCharacteristic(C.On, false), 1000); }
+    });
+  }
+  refresh() {}
+}
+
+// ---------------------------------------------------------------- System sensors
+class SystemAccessory extends Base {
+  constructor(platform, accessory) {
+    super(platform);
+    const { Service, Characteristic: C } = platform.api.hap;
+    setInfo(accessory, platform.api, 'ECi System', 'system');
+    const sys = () => platform.state.system;
+    this.bat = ensureService(accessory, Service.Battery, 'Panel Battery');
+    this.bat.getCharacteristic(C.StatusLowBattery).onGet(this.get(() => (sys().batteryOk ? 0 : 1)));
+    this.bat.getCharacteristic(C.BatteryLevel).onGet(this.get(() => (sys().batteryOk ? 100 : 10)));
+    this.bat.getCharacteristic(C.ChargingState).onGet(() => 2); // NOT_CHARGEABLE
+    const contact = (sub, name, fn) => {
+      const s = ensureService(accessory, Service.ContactSensor, name, sub);
+      s.getCharacteristic(C.ContactSensorState).onGet(this.get(fn));
+      return s;
+    };
+    this.mains = contact('mains', 'AC Power', () => (sys().mainsOk ? 0 : 1));
+    this.line = contact('line', 'Phone Line', () => (sys().lineOk ? 0 : 1));
+    this.tamper = contact('tamper', 'Panel Tamper', () => (sys().tamper ? 1 : 0));
+    this.tamper.getCharacteristic(C.StatusTampered).onGet(this.get(() => (sys().tamper ? 1 : 0)));
+  }
+  refresh() {
+    const C = this.C, s = this.platform.state.system;
+    this.bat.updateCharacteristic(C.StatusLowBattery, s.batteryOk ? 0 : 1);
+    this.bat.updateCharacteristic(C.BatteryLevel, s.batteryOk ? 100 : 10);
+    this.mains.updateCharacteristic(C.ContactSensorState, s.mainsOk ? 0 : 1);
+    this.line.updateCharacteristic(C.ContactSensorState, s.lineOk ? 0 : 1);
+    this.tamper.updateCharacteristic(C.ContactSensorState, s.tamper ? 1 : 0);
+    this.tamper.updateCharacteristic(C.StatusTampered, s.tamper ? 1 : 0);
+  }
+}
+
+module.exports = { MainPanelAccessory, AreaAccessory, ZoneAccessory, OutputAccessory, BypassAccessory, KeypadAlarmAccessory, SystemAccessory };

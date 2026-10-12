@@ -1,0 +1,7 @@
+node_modules/
+*.tgz
+*.tar.gz
+.DS_Store
+npm-debug.log*
+.env
+config.json
