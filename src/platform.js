@@ -1,0 +1,142 @@
+'use strict';
+const { ArrowheadClient } = require('./client');
+const { PanelState } = require('./state');
+const { MainPanelAccessory, AreaAccessory, ZoneAccessory, OutputAccessory, BypassAccessory,
+        KeypadAlarmAccessory, SystemAccessory } = require('./accessories');
+
+const PLUGIN_NAME = 'homebridge-arrowhead';
+const PLATFORM_NAME = 'ArrowheadECi';
+
+class ArrowheadPlatform {
+  constructor(log, config, api) {
+    this.log = log; this.config = config || {}; this.api = api;
+    this.cached = new Map();    // uuid -> restored PlatformAccessory
+    this.handlers = new Map();  // "main" | "area:1" | "zone:5" | "bypass:5" | "output:2" | "system" | "keypad:panic"
+    this.seen = new Set();
+    this.timers = new Map();
+    this.discovered = false;
+
+    if (!this.config.host) { log.error('Config "host" is required - plugin disabled.'); return; }
+    api.on('didFinishLaunching', () => this._start());
+    api.on('shutdown', () => { this.client && this.client.stop(); for (const t of this.timers.values()) clearTimeout(t); });
+  }
+
+  configureAccessory(accessory) {
+    accessory.platformApi = this.api;
+    this.cached.set(accessory.UUID, accessory);
+  }
+
+  isOnline() { return !!(this.client && this.client.connected && this.client.synced); }
+
+  /** Debounced STATUS refresh, keyed so different reasons don't cancel each other. */
+  resync(key, ms) {
+    clearTimeout(this.timers.get(key));
+    this.timers.set(key, setTimeout(() => this.client.status().catch(() => {}), ms));
+  }
+
+  _register(key, kind, id, name, Handler, extra) {
+    const uuid = this.api.hap.uuid.generate(`${this.config.host}:${kind}:${id}`);
+    let acc = this.cached.get(uuid);
+    const isNew = !acc;
+    if (isNew) { acc = new this.api.platformAccessory(name, uuid); acc.platformApi = this.api; }
+    acc.displayName = name;
+    this.handlers.set(key, new Handler(this, acc, extra !== undefined ? extra : id));
+    if (isNew) this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [acc]);
+    this.seen.add(uuid);
+    return this.handlers.get(key);
+  }
+
+  _start() {
+    const c = this.config;
+    const prefix = c.name || 'Alarm';
+    this.areas = (c.areas && c.areas.length ? c.areas : [1]).map(Number);
+    const zones = (c.zones || []).map((z) => ({ number: +z.number, name: z.name || `Zone ${z.number}`, type: z.type || 'contact', area: z.area }));
+    const zoneAreas = {};
+    for (const z of zones) if (z.area) zoneAreas[z.number] = z.area;
+    this.state = new PanelState({ areas: this.areas, zoneAreas });
+
+    // Defaults: main panel always (ARMAWAY/ARMSTAY/DISARM work without P74E/P76E); per-area panels when >1 area.
+    const mainPanel = c.exposeMainPanel !== false;
+    const areaPanels = c.exposeAreaPanels !== undefined ? !!c.exposeAreaPanels : this.areas.length > 1;
+
+    if (mainPanel) this._register('main', 'main', 'panel', `${prefix}`, MainPanelAccessory, undefined);
+    if (areaPanels) for (const a of this.areas) this._register(`area:${a}`, 'area', a, `${prefix} Area ${a}`, AreaAccessory);
+    for (const z of zones) this._addZone(z);
+    for (const o of c.outputs || []) this._register(`output:${o}`, 'output', o, `${prefix} Output ${o}`, OutputAccessory);
+    if (c.exposeSystemSensors !== false) this._register('system', 'system', 'status', `${prefix} Panel Status`, SystemAccessory, undefined);
+    if (c.exposeKeypadAlarms) {
+      for (const k of ['panic', 'fire', 'medical']) this._register(`keypad:${k}`, 'keypad', k, `${prefix} ${k[0].toUpperCase() + k.slice(1)} Alarm`, KeypadAlarmAccessory, k);
+    }
+    this._pruneStale = () => {
+      const stale = [...this.cached.values()].filter((a) => !this.seen.has(a.UUID));
+      if (stale.length) this.api.unregisterPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, stale);
+    };
+
+    this.client = new ArrowheadClient({
+      host: c.host, port: c.port || 9000, userPin: c.userPin,
+      commandTimeoutMs: c.commandTimeoutMs || 8000, settleMs: c.commandSettleMs === undefined ? 800 : c.commandSettleMs,
+      keepAliveSeconds: c.pollIntervalSeconds || 30, log: this.log, debug: !!c.debugProtocol,
+      quietReconnects: c.quietReconnects !== false, disconnectWarnSeconds: c.disconnectWarnSeconds || 30,
+      areas: this.areas, adaptiveKeepAlive: c.adaptiveKeepAlive !== false
+    });
+    this.client.on('event', (ev) => this.state.apply(ev));
+    this.state.on('change', (ch) => this._onChange(ch));
+    this.client.on('connected', () => this.state.reset());
+    this.client.on('ready', () => this._onReady());
+    this.client.start();
+    if (!c.autoDiscoverZones) this._pruneStale();
+  }
+
+  _addZone(z) {
+    this._register(`zone:${z.number}`, 'zone', z.number, z.name, ZoneAccessory, z);
+    if (this.config.exposeBypassSwitches) this._register(`bypass:${z.number}`, 'bypass', z.number, `${z.name} Bypass`, BypassAccessory, z);
+  }
+
+  async _onReady() {
+    // Make HomeKit reflect whatever STATUS reported during the handshake.
+    for (const h of this.handlers.values()) h.refresh();
+    if (!this.config.autoDiscoverZones || this.discovered) return;
+    this.discovered = true;
+    const known = new Set((this.config.zones || []).map((z) => +z.number));
+    try {
+      for (const area of this.areas) {
+        const zs = await this.client.queryZones(area);
+        for (const n of zs) {
+          this.state.zoneArea.set(n, area);
+          if (known.has(n)) continue;
+          known.add(n);
+          this._addZone({ number: n, name: `Zone ${String(n).padStart(3, '0')}`, type: 'contact', area });
+        }
+      }
+      this.log.info(`Zone discovery found ${known.size} zones`);
+    } catch (e) { this.log.warn(`Zone discovery failed: ${e.message}`); }
+    this._pruneStale();
+  }
+
+  _onChange(ch) {
+    const h = (k) => this.handlers.get(k);
+    const refreshSecurity = () => {
+      if (h('main')) h('main').refresh();
+      for (const a of this.areas) if (h(`area:${a}`)) h(`area:${a}`).refresh();
+    };
+    switch (ch.type) {
+      case 'area': {
+        refreshSecurity();
+        const a = this.state.areas.get(ch.id);
+        // Safety net: if the "armed" event never arrives after an exit delay, re-query the panel.
+        if (a && a.state.startsWith('arming')) this.resync(`exit:${ch.id}`, ((a.exitSeconds || 60) + 10) * 1000);
+        break;
+      }
+      case 'zone':
+        if (h(`zone:${ch.id}`)) h(`zone:${ch.id}`).refresh();
+        if (h(`bypass:${ch.id}`)) h(`bypass:${ch.id}`).refresh();
+        if (ch.alarmChanged) refreshSecurity();
+        break;
+      case 'output': if (h(`output:${ch.id}`)) h(`output:${ch.id}`).refresh(); break;
+      case 'system': if (h('system')) h('system').refresh(); refreshSecurity(); break;
+      default: break;
+    }
+  }
+}
+
+module.exports = { ArrowheadPlatform, PLUGIN_NAME, PLATFORM_NAME };
