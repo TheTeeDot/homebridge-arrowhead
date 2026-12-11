@@ -272,20 +272,35 @@ class ArrowheadClient extends EventEmitter {
   armAwayArea(area) { this._mode4('ARMAREA'); return this._locked(() => this._command(CMD.armAwayArea(area), MATCH.armAway)); }
   armStayArea(area) { this._mode4('STAYAREA'); return this._locked(() => this._command(CMD.armStayArea(area), MATCH.stayArea)); }
 
-  /** Per-area disarm: MODE 2 -> DISARM <area> <pin> -> back to MODE 4 (mutex held throughout). */
+  /**
+   * Per-area disarm: MODE 2 -> DISARM <area> <pin> -> back to MODE 4 (mutex held throughout).
+   * MODE 4 is restored even if the MODE 2 reply was lost (the panel may have switched anyway). If it cannot be
+   * restored, MODE 4 is marked inactive and the connection is reset so the handshake renegotiates it.
+   */
   disarmArea(area) {
     const { pin } = this._creds();
     return this._locked(async () => {
-      await this._command(CMD.mode(2), (t) => /OK|MODE 2/.test(t));
       try {
+        await this._command(CMD.mode(2), (t) => /OK|MODE 2/.test(t));
         return await this._command(CMD.disarmArea(area, pin), MATCH.disarm);
       } finally {
-        for (let attempt = 1; attempt <= 2; attempt++) {
-          try { await this._command(CMD.mode(4), (t) => /OK|MODE 4/.test(t)); break; }
-          catch (e) { this.log.error(`Could not restore MODE 4 (attempt ${attempt}): ${e.message}`); }
-        }
+        await this._restoreMode4();
       }
     });
+  }
+
+  async _restoreMode4() {
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try { await this._command(CMD.mode(4), (t) => /OK|MODE 4/.test(t)); return; }
+      catch (e) { this.log.error(`Could not restore MODE 4 (attempt ${attempt}): ${e.message}`); }
+    }
+    // The panel may still be in MODE 2: area arming and keypad alarms would be sent in the wrong mode.
+    this.mode4 = false;
+    if (this.connected && this.socket) {
+      this.log.warn('Panel may be left in MODE 2; reconnecting to renegotiate MODE 4');
+      this.closeReason = 'reset to restore MODE 4';
+      this.socket.destroy();
+    }
   }
 
   setBypass(zone, on) { return this._locked(() => this._command(on ? CMD.bypass(zone) : CMD.unbypass(zone), on ? MATCH.bypass : MATCH.unbypass)); }

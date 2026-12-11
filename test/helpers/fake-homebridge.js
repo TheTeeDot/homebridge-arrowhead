@@ -23,6 +23,7 @@ class PlatformAccessory {
   getService(T) { return this.services.find((s) => s instanceof T); }
   getServiceById(T, sub) { return this.services.find((s) => s instanceof T && s.subtype === sub); }
   addService(T, name, sub) { const s = new T(name, sub); this.services.push(s); return s; }
+  removeService(s) { this.services = this.services.filter((x) => x !== s); }
 }
 class HapStatusError extends Error {}
 

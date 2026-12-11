@@ -1,6 +1,7 @@
 'use strict';
 // Regression tests for: arm acks matching "disarm", silent startup when the panel is unreachable,
-// duplicate config entries crashing Homebridge, and failed zone discovery pruning cached zones.
+// duplicate config entries crashing Homebridge, failed zone discovery pruning cached zones,
+// the panel being left in MODE 2 after a per-area disarm, and stale sensor services after a zone type change.
 const net = require('net');
 const assert = require('assert');
 const { MATCH } = require('../src/protocol');
@@ -86,7 +87,11 @@ function platform(config, { cached = [] } = {}) {
   const fake = makeApi();
   const { l, log } = recLog();
   const p = new ArrowheadPlatform(log, { host: '127.0.0.1', port: 1, userPin: '1 123', ...config }, fake.api);
-  for (const [name, key] of cached) p.configureAccessory(fake.cachedAccessory(name, key));
+  for (const [name, key, services = []] of cached) {
+    const acc = fake.cachedAccessory(name, key);
+    for (const svc of services) acc.addService(fake.api.hap.Service[svc], name);   // services saved by an earlier run
+    p.configureAccessory(acc);
+  }
   fake.handlers.didFinishLaunching();
   p.client.stop(); p.client.connected = true; p.client.synced = true;
   p.client.status = async () => {};
@@ -145,6 +150,72 @@ async function testDiscoveryNotConcurrent() {
   assert.ok(p.handlers.get('zone:5'));
 }
 
+/** Mock panel that tracks the MODE it is in. opts.failMode4 = how many "MODE 4" commands to refuse;
+ *  opts.silentMode2 = switch to MODE 2 without replying. */
+async function modePanel(opts) {
+  const st = { mode: 1, connections: 0, received: [] };
+  const server = await listen((s) => {
+    st.connections++;
+    s.on('error', () => {});
+    const w = (...lines) => s.write(lines.join('\n') + '\n');
+    s.on('data', (d) => {
+      for (const cmd of d.toString().split('\n').filter(Boolean)) {
+        st.received.push(cmd);
+        if (cmd === 'STATUS') w('D1', 'D2', 'RO1', 'RO2');
+        else if (cmd === 'mode ?') w(`MODE ${st.mode}`);
+        else if (cmd === 'VERSION') w('ECi F/W Ver. 10.3.51');
+        else if (cmd === 'MODE 2') { st.mode = 2; if (!opts.silentMode2) w('OK'); }
+        else if (cmd === 'MODE 4') { if (opts.failMode4 > 0) { opts.failMode4--; w('ERR 3'); } else { st.mode = 4; w('OK'); } }
+        else if (cmd === 'DISARM 2 123' && st.mode === 2) w('OK Disarm', 'D2');
+        else w('ERR 1');
+      }
+    });
+  });
+  const c = new ArrowheadClient({ host: '127.0.0.1', port: server.address().port, userPin: '1 123',
+                                  settleMs: 10, commandTimeoutMs: 300, keepAliveSeconds: 3600, log: silentLog() });
+  c.start();
+  await new Promise((r) => c.once('ready', r));
+  return { c, server, st };
+}
+
+async function testMode4RestoreFails() {
+  const opts = { failMode4: 0 };
+  const { c, server, st } = await modePanel(opts);
+  assert.strictEqual(c.mode4, true);
+
+  opts.failMode4 = 2;                                   // both restore attempts after the disarm are refused
+  assert.strictEqual(await c.disarmArea(2), 'OK Disarm', 'the disarm itself still succeeds');
+  assert.strictEqual(st.mode, 2, 'panel left in MODE 2');
+  assert.strictEqual(c.mode4, false, 'client no longer claims MODE 4');
+  assert.throws(() => c.armAwayArea(1), /needs MODE 4/, 'area arming refused instead of sent in MODE 2');
+
+  // The connection is reset and the handshake renegotiates MODE 4.
+  await new Promise((r) => c.once('ready', r));
+  assert.strictEqual(st.connections, 2);
+  assert.strictEqual(st.mode, 4);
+  assert.strictEqual(c.mode4, true);
+  c.stop(); server.close();
+}
+
+async function testMode2ReplyLost() {
+  const { c, server, st } = await modePanel({ failMode4: 0, silentMode2: true });
+  st.received.length = 0;
+  await assert.rejects(c.disarmArea(2), /Timeout waiting for reply to "MODE 2"/);
+  assert.deepStrictEqual(st.received, ['MODE 2', 'MODE 4'], 'MODE 4 restored even though MODE 2 was never acknowledged');
+  assert.strictEqual(st.mode, 4);
+  assert.strictEqual(c.mode4, true);
+  c.stop(); server.close();
+}
+
+async function testZoneTypeChange() {
+  const cached = [['Hall', '127.0.0.1:zone:3', ['ContactSensor']], ['Kitchen', '127.0.0.1:zone:4', ['SmokeSensor']]];
+  const { p } = platform({ zones: [{ number: 3, name: 'Hall', type: 'motion' }, { number: 4, name: 'Kitchen', type: 'smoke' }] }, { cached });
+  const types = (key) => p.cached.get('uuid:127.0.0.1:' + key).services.map((s) => s.type).filter((t) => t !== 'AccessoryInformation');
+  assert.deepStrictEqual(types('zone:3'), ['MotionSensor'], 'old ContactSensor removed when the type changed to motion');
+  assert.deepStrictEqual(types('zone:4'), ['SmokeSensor'], 'unchanged type keeps its existing service');
+  assert.strictEqual(p.handlers.get('zone:4').svc, p.cached.get('uuid:127.0.0.1:zone:4').services[1], 'existing service reused, not replaced');
+}
+
 (async () => {
   const dog = setTimeout(() => { console.error('TEST TIMEOUT'); process.exit(2); }, 30000);
   try {
@@ -154,6 +225,9 @@ async function testDiscoveryNotConcurrent() {
     await testDuplicateConfig();
     await testDiscoveryFailureKeepsZones();
     await testDiscoveryNotConcurrent();
+    await testMode4RestoreFails();
+    await testMode2ReplyLost();
+    await testZoneTypeChange();
     console.log('regression tests passed');
     clearTimeout(dog);
     process.exit(0);
