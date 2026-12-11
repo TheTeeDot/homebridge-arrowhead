@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- New: security system tiles report **Status Fault** while the panel reports mains, battery or phone line trouble.
+- New: `stayMode` (`"home"`, default, or `"night"`) chooses which Home app mode the panel's stay arming appears as. The other mode is hidden from the tiles. Previously Night was offered, armed stay and then showed as Home.
+- New: zone sensors report **Status Active** off while the zone is bypassed.
+- New: accessories show the panel firmware as their Firmware version.
+- Fix: firmware replies in the form `ECi FW Ver. 10.3.61 (...)` were not recognised, so the log said `Panel firmware: unknown` and the MODE 4 firmware check was skipped.
 - Fix: a failed or partial zone discovery (`autoDiscoverZones`) no longer removes previously discovered zones from HomeKit. Stale zones are pruned only after a complete discovery, and a failed discovery is retried on the next reconnect.
 - Fix: arm commands no longer treat a stray "OK Disarm" reply as their acknowledgement ("arm" matched inside "disarm").
 - Fix: if the panel is unreachable from startup, a warning is now logged after `disconnectWarnSeconds` (previously only debug messages, indefinitely).

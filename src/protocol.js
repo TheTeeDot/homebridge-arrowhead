@@ -118,12 +118,19 @@ const MATCH = {
   isError:   (t) => /^ERR\b/i.test(t)
 };
 
+/** "ECi FW Ver. 10.3.61 (YHFDPDAA)", "ECi F/W Ver. 10.3.51", 'Version "..."' or "Version 10.3.61" -> version text */
 function parseFirmware(text) {
-  for (const re of [/Version\s*"?([^"\r\n]+)"?/i, /F\/W\s+Ver\.\s*([^\r\n\s]+)/i]) {
+  for (const re of [/F\/?W\s+Ver(?:sion)?\.?\s*([^\s"]+)/i, /Version\s*"?([^"\r\n]+)"?/i]) {
     const m = String(text).match(re);
     if (m && m[1].trim()) return m[1].trim();
   }
   return null;
+}
+
+/** HomeKit FirmwareRevision must be numeric "x[.y[.z]]": "10.3.61" from any firmware text, or null. */
+function firmwareRevision(fw) {
+  const m = String(fw || '').match(/\d+(?:\.\d+){0,2}/);
+  return m ? m[0] : null;
 }
 
 /** MODE 4 needs firmware >= 10.3.50 */
@@ -152,4 +159,4 @@ function parseUserPin(userPin) {
   return { user: String(user), pin: m[2] };
 }
 
-module.exports = { TERMINATOR, classify, CMD, MATCH, parseFirmware, supportsMode4, parseList, parseUserPin };
+module.exports = { TERMINATOR, classify, CMD, MATCH, parseFirmware, firmwareRevision, supportsMode4, parseList, parseUserPin };
