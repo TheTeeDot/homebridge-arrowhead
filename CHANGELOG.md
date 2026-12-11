@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.1
 - Node.js 26 support: `engines` now allows `^26.0.0`, and CI tests Node 26 on Ubuntu 24.04 and 26.04. The tests pass on Node 26.15.0 with `--throw-deprecation --pending-deprecation`. Homebridge 2.x supports Node 26; Homebridge 1.x does not list it.
 
 ## 0.4.0
