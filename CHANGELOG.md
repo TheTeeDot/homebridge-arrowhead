@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+- Fix: a failed or partial zone discovery (`autoDiscoverZones`) no longer removes previously discovered zones from HomeKit. Stale zones are pruned only after a complete discovery, and a failed discovery is retried on the next reconnect.
+- Fix: arm commands no longer treat a stray "OK Disarm" reply as their acknowledgement ("arm" matched inside "disarm").
+- Fix: if the panel is unreachable from startup, a warning is now logged after `disconnectWarnSeconds` (previously only debug messages, indefinitely).
+- Fix: a zone, output or area number listed twice in the config is ignored with a warning instead of registering a duplicate accessory, which crashed Homebridge.
+
 ## 0.3.3
 - Node.js 24 support: `engines` now allows `^24.0.0`; CI runs Node 18, 20, 22 and 24. The code uses no APIs removed or deprecated in Node 24 (tests also pass with `--throw-deprecation`).
 - CI: `actions/checkout@v6` and `actions/setup-node@v6` (native Node 24 runtime, clears the "Node.js 20 is deprecated" warning).

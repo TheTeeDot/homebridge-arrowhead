@@ -35,7 +35,10 @@ class ArrowheadClient extends EventEmitter {
 
   start() {
     if (!this.cred) this.log.warn('userPin should look like "1 1234" (user number, space, PIN). Arm/disarm will fail until fixed.');
-    this.stopped = false; this._connect();
+    this.stopped = false;
+    // The first connection may never succeed (wrong IP, panel off): warn after disconnectWarnSeconds, as for an outage.
+    this.downSince = Date.now(); this._armDownTimer();
+    this._connect();
   }
 
   stop() {
@@ -57,7 +60,8 @@ class ArrowheadClient extends EventEmitter {
       this.connectedAt = Date.now(); this.closeReason = null; this.synced = false; this.lastTx = Date.now();
       clearTimeout(this.downTimer);
       this.emit('connected');                          // platform clears stale state before the STATUS dump arrives
-      if (!this.everConnected) this.log.info(`Connected to panel ${this.host}:${this.port}`);
+      if (!this.everConnected) this.log.info(`Connected to panel ${this.host}:${this.port}` +
+        (this.downWarned ? ` after ${Math.round((Date.now() - this.downSince) / 1000)}s` : ''));
       else if (this.downWarned) this.log.info(`Connection to panel restored after ${Math.round((Date.now() - this.downSince) / 1000)}s`);
       else (this.quietReconnects ? this.log.debug : this.log.info).call(this.log, `Reconnected to panel ${this.host}:${this.port}`);
       this.everConnected = true; this.downWarned = false; this.downSince = null;
@@ -136,10 +140,17 @@ class ArrowheadClient extends EventEmitter {
         'Another client connected to the same panel (Home Assistant integration, another Homebridge instance, other software) is a common cause. ' +
         'Set "quietReconnects": false to log every reconnect.');
     }
-    // Sustained outage: warn once if we are still down after disconnectWarnSeconds
+    this._armDownTimer();
+  }
+
+  /** Sustained outage (or never connected): warn once if we are still down after disconnectWarnSeconds. */
+  _armDownTimer() {
     clearTimeout(this.downTimer);
     this.downTimer = setTimeout(() => {
-      if (!this.connected && !this.stopped) { this.downWarned = true; this.log.warn(`Panel unreachable for ${this.disconnectWarnSeconds}s (${reason}); still retrying`); }
+      if (this.connected || this.stopped) return;
+      this.downWarned = true;
+      const what = this.everConnected ? 'Panel unreachable' : `Cannot connect to panel ${this.host}:${this.port}`;
+      this.log.warn(`${what} for ${this.disconnectWarnSeconds}s (${this.closeReason || 'no response'}); still retrying`);
     }, this.disconnectWarnSeconds * 1000);
   }
 
