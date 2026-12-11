@@ -1,37 +1,10 @@
 'use strict';
-// Minimal fake of Homebridge/HAP: catches wiring bugs and state mapping, not real HAP semantics.
+// Platform wiring against a fake Homebridge (see helpers/fake-homebridge.js).
 const assert = require('assert');
 const { ArrowheadPlatform } = require('../src/platform');
-
-class Char { onGet(f) { this.get = f; return this; } onSet(f) { this.set = f; return this; } }
-class Svc {
-  constructor(n, name, sub) { this.type = n; this.displayName = name; this.subtype = sub; this.chars = new Map(); this.vals = new Map(); }
-  getCharacteristic(k) { if (!this.chars.has(k)) this.chars.set(k, new Char()); return this.chars.get(k); }
-  setCharacteristic(k, v) { this.vals.set(k, v); return this; }
-  updateCharacteristic(k, v) { this.vals.set(k, v); return this; }
-}
-const mk = (n) => class extends Svc { constructor(name, sub) { super(n, name, sub); } };
-const Service = Object.fromEntries(['AccessoryInformation', 'SecuritySystem', 'ContactSensor', 'MotionSensor', 'SmokeSensor',
-  'LeakSensor', 'Switch', 'Battery'].map((n) => [n, mk(n)]));
-const names = ['Name', 'Manufacturer', 'Model', 'SerialNumber', 'SecuritySystemCurrentState', 'SecuritySystemTargetState',
-  'ContactSensorState', 'MotionDetected', 'SmokeDetected', 'LeakDetected', 'StatusFault', 'StatusLowBattery',
-  'StatusTampered', 'BatteryLevel', 'ChargingState', 'On'];
-const Characteristic = Object.fromEntries(names.map((n) => [n, { charName: n }])); // objects (not Symbols) so enum props stick
-Object.assign(Characteristic.SecuritySystemCurrentState, { STAY_ARM: 0, AWAY_ARM: 1, NIGHT_ARM: 2, DISARMED: 3, ALARM_TRIGGERED: 4 });
-Object.assign(Characteristic.SecuritySystemTargetState, { STAY_ARM: 0, AWAY_ARM: 1, NIGHT_ARM: 2, DISARM: 3 });
-
-class PlatformAccessory {
-  constructor(n, u) { this.displayName = n; this.UUID = u; this.services = [new Service.AccessoryInformation()]; }
-  getService(T) { return this.services.find((s) => s instanceof T); }
-  getServiceById(T, sub) { return this.services.find((s) => s instanceof T && s.subtype === sub); }
-  addService(T, name, sub) { const s = new T(name, sub); this.services.push(s); return s; }
-}
-class HapStatusError extends Error {}
-const handlers = {}; const registered = [];
-const api = { hap: { Service, Characteristic, uuid: { generate: (s) => 'uuid:' + s }, HapStatusError, HAPStatus: { SERVICE_COMMUNICATION_FAILURE: -70402 } },
-  platformAccessory: PlatformAccessory, registerPlatformAccessories(_, __, a) { registered.push(...a); }, unregisterPlatformAccessories() {},
-  on(e, f) { handlers[e] = f; } };
-const log = Object.assign(() => {}, { info() {}, warn() {}, error() {}, debug() {} });
+const { makeApi, silentLog, Characteristic, HapStatusError } = require('./helpers/fake-homebridge');
+const { api, handlers } = makeApi();
+const log = silentLog();
 
 (async () => {
   const p = new ArrowheadPlatform(log, { host: '127.0.0.1', port: 1, userPin: '1 123', areas: [1, 2],

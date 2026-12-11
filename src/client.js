@@ -4,6 +4,7 @@ const { EventEmitter } = require('events');
 const { TERMINATOR, classify, CMD, MATCH, parseFirmware, supportsMode4, parseList, parseUserPin } = require('./protocol');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const MAX_LINE = 8192; // panel lines are short; more than this without a newline is garbage, not a line
 const redact = (line) => line.replace(/^(DISARM \S+ ).+$/, '$1****');
 
 /**
@@ -35,7 +36,10 @@ class ArrowheadClient extends EventEmitter {
 
   start() {
     if (!this.cred) this.log.warn('userPin should look like "1 1234" (user number, space, PIN). Arm/disarm will fail until fixed.');
-    this.stopped = false; this._connect();
+    this.stopped = false;
+    // The first connection may never succeed (wrong IP, panel off): warn after disconnectWarnSeconds, as for an outage.
+    this.downSince = Date.now(); this._armDownTimer();
+    this._connect();
   }
 
   stop() {
@@ -57,7 +61,8 @@ class ArrowheadClient extends EventEmitter {
       this.connectedAt = Date.now(); this.closeReason = null; this.synced = false; this.lastTx = Date.now();
       clearTimeout(this.downTimer);
       this.emit('connected');                          // platform clears stale state before the STATUS dump arrives
-      if (!this.everConnected) this.log.info(`Connected to panel ${this.host}:${this.port}`);
+      if (!this.everConnected) this.log.info(`Connected to panel ${this.host}:${this.port}` +
+        (this.downWarned ? ` after ${Math.round((Date.now() - this.downSince) / 1000)}s` : ''));
       else if (this.downWarned) this.log.info(`Connection to panel restored after ${Math.round((Date.now() - this.downSince) / 1000)}s`);
       else (this.quietReconnects ? this.log.debug : this.log.info).call(this.log, `Reconnected to panel ${this.host}:${this.port}`);
       this.everConnected = true; this.downWarned = false; this.downSince = null;
@@ -136,10 +141,17 @@ class ArrowheadClient extends EventEmitter {
         'Another client connected to the same panel (Home Assistant integration, another Homebridge instance, other software) is a common cause. ' +
         'Set "quietReconnects": false to log every reconnect.');
     }
-    // Sustained outage: warn once if we are still down after disconnectWarnSeconds
+    this._armDownTimer();
+  }
+
+  /** Sustained outage (or never connected): warn once if we are still down after disconnectWarnSeconds. */
+  _armDownTimer() {
     clearTimeout(this.downTimer);
     this.downTimer = setTimeout(() => {
-      if (!this.connected && !this.stopped) { this.downWarned = true; this.log.warn(`Panel unreachable for ${this.disconnectWarnSeconds}s (${reason}); still retrying`); }
+      if (this.connected || this.stopped) return;
+      this.downWarned = true;
+      const what = this.everConnected ? 'Panel unreachable' : `Cannot connect to panel ${this.host}:${this.port}`;
+      this.log.warn(`${what} for ${this.disconnectWarnSeconds}s (${this.closeReason || 'no response'}); still retrying`);
     }, this.disconnectWarnSeconds * 1000);
   }
 
@@ -147,7 +159,11 @@ class ArrowheadClient extends EventEmitter {
     const alive = () => { if (gen !== this.gen || !this.connected) throw new Error('Connection closed during handshake'); };
     await sleep(1000); alive();                         // HA waits 1 s after TCP connect
     this._write(CMD.status());                          // "authentication" = panel answers STATUS
-    await new Promise((res) => { const t = setTimeout(res, 5000); this.once('raw', () => { clearTimeout(t); res(); }); });
+    await new Promise((res) => {
+      const onRaw = () => { clearTimeout(t); res(); };
+      const t = setTimeout(() => { this.off('raw', onRaw); res(); }, 5000);   // don't leave the listener behind
+      this.once('raw', onRaw);
+    });
     alive();
 
     let mode = null;
@@ -194,6 +210,10 @@ class ArrowheadClient extends EventEmitter {
       const line = this.buffer.slice(0, i);
       this.buffer = this.buffer.slice(i).replace(/^\r?\n/, '');
       this._onLine(line);
+    }
+    if (this.buffer.length > MAX_LINE) {
+      this.log.debug(`Discarded ${this.buffer.length} bytes received without a line terminator`);
+      this.buffer = '';
     }
   }
 
@@ -261,20 +281,35 @@ class ArrowheadClient extends EventEmitter {
   armAwayArea(area) { this._mode4('ARMAREA'); return this._locked(() => this._command(CMD.armAwayArea(area), MATCH.armAway)); }
   armStayArea(area) { this._mode4('STAYAREA'); return this._locked(() => this._command(CMD.armStayArea(area), MATCH.stayArea)); }
 
-  /** Per-area disarm: MODE 2 -> DISARM <area> <pin> -> back to MODE 4 (mutex held throughout). */
+  /**
+   * Per-area disarm: MODE 2 -> DISARM <area> <pin> -> back to MODE 4 (mutex held throughout).
+   * MODE 4 is restored even if the MODE 2 reply was lost (the panel may have switched anyway). If it cannot be
+   * restored, MODE 4 is marked inactive and the connection is reset so the handshake renegotiates it.
+   */
   disarmArea(area) {
     const { pin } = this._creds();
     return this._locked(async () => {
-      await this._command(CMD.mode(2), (t) => /OK|MODE 2/.test(t));
       try {
+        await this._command(CMD.mode(2), (t) => /OK|MODE 2/.test(t));
         return await this._command(CMD.disarmArea(area, pin), MATCH.disarm);
       } finally {
-        for (let attempt = 1; attempt <= 2; attempt++) {
-          try { await this._command(CMD.mode(4), (t) => /OK|MODE 4/.test(t)); break; }
-          catch (e) { this.log.error(`Could not restore MODE 4 (attempt ${attempt}): ${e.message}`); }
-        }
+        await this._restoreMode4();
       }
     });
+  }
+
+  async _restoreMode4() {
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try { await this._command(CMD.mode(4), (t) => /OK|MODE 4/.test(t)); return; }
+      catch (e) { this.log.error(`Could not restore MODE 4 (attempt ${attempt}): ${e.message}`); }
+    }
+    // The panel may still be in MODE 2: area arming and keypad alarms would be sent in the wrong mode.
+    this.mode4 = false;
+    if (this.connected && this.socket) {
+      this.log.warn('Panel may be left in MODE 2; reconnecting to renegotiate MODE 4');
+      this.closeReason = 'reset to restore MODE 4';
+      this.socket.destroy();
+    }
   }
 
   setBypass(zone, on) { return this._locked(() => this._command(on ? CMD.bypass(zone) : CMD.unbypass(zone), on ? MATCH.bypass : MATCH.unbypass)); }

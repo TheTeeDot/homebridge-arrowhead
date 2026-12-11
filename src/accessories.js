@@ -34,12 +34,22 @@ class SecurityAccessory extends Base {
     this.area = area; // set before refresh() runs below
     const { Service, Characteristic: C } = platform.api.hap;
     setInfo(accessory, platform.api, 'ECi Security System', serial);
-    this.current = C.SecuritySystemCurrentState.DISARMED;
-    this.target = C.SecuritySystemTargetState.DISARM;
+    const CS = C.SecuritySystemCurrentState, T = C.SecuritySystemTargetState;
+    // The panel has one "stay" mode; show it as Home or Night (config "stayMode") and hide the other option.
+    const night = platform.stayMode === 'night';
+    this.stayCurrent = night ? CS.NIGHT_ARM : CS.STAY_ARM;
+    this.stayTarget = night ? T.NIGHT_ARM : T.STAY_ARM;
+    this.current = CS.DISARMED;
+    this.target = T.DISARM;
     this.svc = ensureService(accessory, Service.SecuritySystem, accessory.displayName);
-    this.svc.getCharacteristic(C.SecuritySystemCurrentState).onGet(this.get(() => this.current));
-    this.svc.getCharacteristic(C.SecuritySystemTargetState).onGet(this.get(() => this.target)).onSet((v) => this._set(v));
+    this.svc.getCharacteristic(CS)
+      .setProps({ validValues: [this.stayCurrent, CS.AWAY_ARM, CS.DISARMED, CS.ALARM_TRIGGERED].sort((a, b) => a - b) })
+      .onGet(this.get(() => this.current));
+    this.svc.getCharacteristic(T)
+      .setProps({ validValues: [this.stayTarget, T.AWAY_ARM, T.DISARM].sort((a, b) => a - b) })
+      .onGet(this.get(() => this.target)).onSet((v) => this._set(v));
     this.svc.getCharacteristic(C.StatusTampered).onGet(this.get(() => (platform.state.system.tamper ? 1 : 0)));
+    this.svc.getCharacteristic(C.StatusFault).onGet(this.get(() => this._fault()));
     this.refresh();
   }
 
@@ -50,7 +60,7 @@ class SecurityAccessory extends Base {
     try {
       if (value === T.DISARM) await this.disarm();
       else if (value === T.AWAY_ARM) await this.armAway();
-      else await this.armStay(); // STAY_ARM and NIGHT_ARM
+      else await this.armStay(); // the configured stay mode (Home or Night)
       this.platform.resync('after-command', 3000);
     } catch (e) {
       this.platform.log.error(`${this.svc.displayName}: ${e.message}`);
@@ -64,14 +74,18 @@ class SecurityAccessory extends Base {
     const s = this.status();
     if (s === 'triggered') this.current = CS.ALARM_TRIGGERED;
     else if (s === 'arming_away') this.target = T.AWAY_ARM;      // current unchanged -> Home shows "Arming..."
-    else if (s === 'arming_stay') this.target = T.STAY_ARM;
+    else if (s === 'arming_stay') this.target = this.stayTarget;
     else if (s === 'armed_away') { this.current = CS.AWAY_ARM; this.target = T.AWAY_ARM; }
-    else if (s === 'armed_stay') { this.current = CS.STAY_ARM; this.target = T.STAY_ARM; }
+    else if (s === 'armed_stay') { this.current = this.stayCurrent; this.target = this.stayTarget; }
     else { this.current = CS.DISARMED; this.target = T.DISARM; }
     this.svc.updateCharacteristic(C.SecuritySystemCurrentState, this.current);
     this.svc.updateCharacteristic(C.SecuritySystemTargetState, this.target);
     this.svc.updateCharacteristic(C.StatusTampered, this.platform.state.system.tamper ? 1 : 0);
+    this.svc.updateCharacteristic(C.StatusFault, this._fault());
   }
+
+  /** GENERAL_FAULT (1) while the panel reports mains, battery or (unless phoneLineFault is off) phone line trouble. */
+  _fault() { return this.platform.state.systemFault({ includeLine: this.platform.phoneLineFault }) ? 1 : 0; }
 }
 
 class MainPanelAccessory extends SecurityAccessory {
@@ -96,11 +110,19 @@ class ZoneAccessory extends Base {
     const { Service, Characteristic: C } = platform.api.hap;
     this.zone = zone;
     setInfo(accessory, platform.api, `ECi Zone (${zone.type})`, `zone-${zone.number}`);
-    const T = { contact: Service.ContactSensor, motion: Service.MotionSensor, smoke: Service.SmokeSensor, leak: Service.LeakSensor }[zone.type] || Service.ContactSensor;
+    const types = { contact: Service.ContactSensor, motion: Service.MotionSensor, smoke: Service.SmokeSensor, leak: Service.LeakSensor };
+    const T = types[zone.type] || Service.ContactSensor;
+    // A cached accessory keeps the sensor service of its previous type: drop it when the configured type changes.
+    for (const Other of Object.values(types)) {
+      if (Other === T) continue;
+      const old = accessory.getService(Other);
+      if (old) accessory.removeService(old);
+    }
     this.svc = ensureService(accessory, T, accessory.displayName);
     this.svc.getCharacteristic(this._char()).onGet(this.get(() => this._value()));
     this.svc.getCharacteristic(C.StatusFault).onGet(this.get(() => this._fault()));
     this.svc.getCharacteristic(C.StatusLowBattery).onGet(this.get(() => this._lowBat()));
+    this.svc.getCharacteristic(C.StatusActive).onGet(this.get(() => this._active()));
   }
   get z() { return this.platform.state._zone(this.zone.number); }
   _char() {
@@ -117,10 +139,12 @@ class ZoneAccessory extends Base {
   }
   _fault() { const z = this.z; return z.trouble || z.supervisionFail ? 1 : 0; }
   _lowBat() { return this.z.batteryLow ? 1 : 0; }
+  _active() { return !this.z.bypassed; }        // a bypassed zone shows as inactive in Home
   refresh() {
     this.svc.updateCharacteristic(this._char(), this._value());
     this.svc.updateCharacteristic(this.C.StatusFault, this._fault());
     this.svc.updateCharacteristic(this.C.StatusLowBattery, this._lowBat());
+    this.svc.updateCharacteristic(this.C.StatusActive, this._active());
   }
 }
 
@@ -194,7 +218,13 @@ class SystemAccessory extends Base {
       return s;
     };
     this.mains = contact('mains', 'AC Power', () => (sys().mainsOk ? 0 : 1));
-    this.line = contact('line', 'Phone Line', () => (sys().lineOk ? 0 : 1));
+    if (platform.exposePhoneLineSensor) this.line = contact('line', 'Phone Line', () => (sys().lineOk ? 0 : 1));
+    else {
+      // Hidden: also remove it from an accessory cached while it was shown.
+      const old = accessory.getServiceById(Service.ContactSensor, 'line');
+      if (old) accessory.removeService(old);
+      this.line = null;
+    }
     this.tamper = contact('tamper', 'Panel Tamper', () => (sys().tamper ? 1 : 0));
     this.tamper.getCharacteristic(C.StatusTampered).onGet(this.get(() => (sys().tamper ? 1 : 0)));
   }
@@ -203,7 +233,7 @@ class SystemAccessory extends Base {
     this.bat.updateCharacteristic(C.StatusLowBattery, s.batteryOk ? 0 : 1);
     this.bat.updateCharacteristic(C.BatteryLevel, s.batteryOk ? 100 : 10);
     this.mains.updateCharacteristic(C.ContactSensorState, s.mainsOk ? 0 : 1);
-    this.line.updateCharacteristic(C.ContactSensorState, s.lineOk ? 0 : 1);
+    if (this.line) this.line.updateCharacteristic(C.ContactSensorState, s.lineOk ? 0 : 1);
     this.tamper.updateCharacteristic(C.ContactSensorState, s.tamper ? 1 : 0);
     this.tamper.updateCharacteristic(C.StatusTampered, s.tamper ? 1 : 0);
   }
