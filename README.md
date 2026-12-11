@@ -19,7 +19,7 @@ The wire protocol here is taken from that project's source and its real-capture 
 | Output | Switch (`OUTPUTON` / `OUTPUTOFF`) |
 | Zone bypass (opt-in) | Switch (`BYPASS 003` / `UNBYPASS 003`) |
 | Panic / Fire / Medical (opt-in, MODE 4) | Momentary switches - **trigger real alarms** |
-| Mains, battery, phone line, tamper | Panel Status accessory (AC Power, Phone Line, Tamper contacts + Battery) |
+| Mains, battery, phone line, tamper | Panel Status accessory (AC Power, Phone Line, Tamper contacts + Battery); hide Phone Line with `"exposePhoneLineSensor": false` |
 
 Behaviour notes
 - **Arming**: the panel acknowledges, runs an exit delay (~30 s) and only then reports armed. HomeKit shows "Arming..." while target and current differ.
@@ -45,6 +45,7 @@ Behaviour notes
   "outputs": [1, 2],
   "stayMode": "home",
   "phoneLineFault": true,
+  "exposePhoneLineSensor": true,
   "autoDiscoverZones": false,
   "debugProtocol": false
 }
