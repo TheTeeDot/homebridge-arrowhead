@@ -148,10 +148,42 @@
         "type": "boolean",
         "description": "Default: on when more than one area. Arming uses ARMAREA/STAYAREA (MODE 4; panel needs P74E/P76E) and disarm uses a MODE 2 sequence."
       },
+      "stayMode": {
+        "title": "Show stay arming as",
+        "type": "string",
+        "default": "home",
+        "oneOf": [
+          {
+            "title": "Home",
+            "enum": [
+              "home"
+            ]
+          },
+          {
+            "title": "Night",
+            "enum": [
+              "night"
+            ]
+          }
+        ],
+        "description": "The panel has one stay mode. Choose which Home app mode it appears as; the other mode is hidden from the security system tiles."
+      },
+      "phoneLineFault": {
+        "title": "Phone line trouble shows as a fault",
+        "type": "boolean",
+        "default": true,
+        "description": "Mark the security system tiles as faulty when the panel reports a phone line failure. Turn off if no phone line is connected. Mains and battery trouble always show as a fault."
+      },
       "exposeSystemSensors": {
         "title": "Expose AC power, battery, phone line and tamper",
         "type": "boolean",
         "default": true
+      },
+      "exposePhoneLineSensor": {
+        "title": "Expose phone line sensor",
+        "type": "boolean",
+        "default": true,
+        "description": "Show the Phone Line sensor on the Panel Status accessory. Turn off if no phone line is connected (see also 'Phone line trouble shows as a fault')."
       },
       "autoDiscoverZones": {
         "title": "Auto-discover zones",

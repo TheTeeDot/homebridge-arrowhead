@@ -13,17 +13,19 @@ The wire protocol here is taken from that project's source and its real-capture 
 ## HomeKit mapping
 | ECi | HomeKit |
 |---|---|
-| Whole system (`ARMAWAY` / `ARMSTAY` / `DISARM <user> <pin>`) | Security System (Away / Stay / Night -> Stay / Off) |
+| Whole system (`ARMAWAY` / `ARMSTAY` / `DISARM <user> <pin>`) | Security System: Away / Home (or Night, see `stayMode`) / Off; Fault while mains, battery or phone line is in trouble (phone line optional, `phoneLineFault`); Tampered |
 | Each area (opt-in, default on if >1 area): `ARMAREA` / `STAYAREA`, disarm via `MODE 2` sequence | Security System per area |
-| Zone | Contact / Motion / Smoke / Leak sensor, Fault (trouble, RF supervision), Low Battery |
+| Zone | Contact / Motion / Smoke / Leak sensor, Fault (trouble, RF supervision), Low Battery, Active (off while bypassed) |
 | Output | Switch (`OUTPUTON` / `OUTPUTOFF`) |
 | Zone bypass (opt-in) | Switch (`BYPASS 003` / `UNBYPASS 003`) |
 | Panic / Fire / Medical (opt-in, MODE 4) | Momentary switches - **trigger real alarms** |
-| Mains, battery, phone line, tamper | Panel Status accessory (AC Power, Phone Line, Tamper contacts + Battery) |
+| Mains, battery, phone line, tamper | Panel Status accessory (AC Power, Phone Line, Tamper contacts + Battery); hide Phone Line with `"exposePhoneLineSensor": false` |
 
 Behaviour notes
 - **Arming**: the panel acknowledges, runs an exit delay (~30 s) and only then reports armed. HomeKit shows "Arming..." while target and current differ.
 - **Triggered** = a zone alarm (`ZA`) is active. Scoped to an area only if you set `area` on the zone; otherwise every area shows triggered.
+- **Stay mode**: the panel has one stay mode. It appears in the Home app as **Home** by default, or as **Night** with `"stayMode": "night"`; the other option is hidden from the security system tiles.
+- **Firmware**: once the panel has reported its firmware, every accessory shows it as its Firmware version in the Home app.
 - If the panel is unreachable, tiles show **No Response** instead of stale state.
 - Not exposed: entry-delay state, "ready to arm" (no HomeKit equivalent).
 
@@ -41,6 +43,9 @@ Behaviour notes
     { "number": 2, "name": "Lounge PIR", "type": "motion", "area": 1 }
   ],
   "outputs": [1, 2],
+  "stayMode": "home",
+  "phoneLineFault": true,
+  "exposePhoneLineSensor": true,
   "autoDiscoverZones": false,
   "debugProtocol": false
 }

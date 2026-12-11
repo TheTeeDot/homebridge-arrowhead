@@ -71,7 +71,7 @@ function classify(line) {
   }
   if (/^[ADS]\d+(-.*)?$/.test(t)) return { kind: 'event', event: null, text: t };
 
-  if (SYSTEM_CODES[t]) {
+  if (Object.hasOwn(SYSTEM_CODES, t)) {               // own keys only: "constructor" etc. are replies, not events
     const [key, value] = SYSTEM_CODES[t];
     return { kind: 'event', text: t, event: { type: 'system', key, value } };
   }
@@ -103,9 +103,11 @@ const CMD = {
 };
 
 // ---- Reply matchers: true = success ack. Any other non-ERR line keeps waiting. ----------------
+// "arm" must not match inside "disarm": a late "OK Disarm" must never complete an arm command.
+const ARM = /(?<!dis)arm/i;
 const MATCH = {
-  armAway:   (t) => /\bOK\b/i.test(t) && /arm/i.test(t),
-  armStay:   (t) => /\bOK\b/i.test(t) && /(arm|stay)/i.test(t),
+  armAway:   (t) => /\bOK\b/i.test(t) && ARM.test(t),
+  armStay:   (t) => /\bOK\b/i.test(t) && (ARM.test(t) || /stay/i.test(t)),
   stayArea:  (t) => /\bOK\b/i.test(t) && /stay/i.test(t),
   disarm:    (t) => /\bOK\b/i.test(t) && /disarm/i.test(t),
   bypass:    (t) => /^OK BYPASS/i.test(t),     // "OK Bypass" or "OK Bypass 3" (fw dependent)
@@ -116,12 +118,19 @@ const MATCH = {
   isError:   (t) => /^ERR\b/i.test(t)
 };
 
+/** "ECi FW Ver. 10.3.61 (YHFDPDAA)", "ECi F/W Ver. 10.3.51", 'Version "..."' or "Version 10.3.61" -> version text */
 function parseFirmware(text) {
-  for (const re of [/Version\s*"?([^"\r\n]+)"?/i, /F\/W\s+Ver\.\s*([^\r\n\s]+)/i]) {
+  for (const re of [/F\/?W\s+Ver(?:sion)?\.?\s*([^\s"]+)/i, /Version\s*"?([^"\r\n]+)"?/i]) {
     const m = String(text).match(re);
     if (m && m[1].trim()) return m[1].trim();
   }
   return null;
+}
+
+/** HomeKit FirmwareRevision must be numeric "x[.y[.z]]": "10.3.61" from any firmware text, or null. */
+function firmwareRevision(fw) {
+  const m = String(fw || '').match(/\d+(?:\.\d+){0,2}/);
+  return m ? m[0] : null;
 }
 
 /** MODE 4 needs firmware >= 10.3.50 */
@@ -150,4 +159,4 @@ function parseUserPin(userPin) {
   return { user: String(user), pin: m[2] };
 }
 
-module.exports = { TERMINATOR, classify, CMD, MATCH, parseFirmware, supportsMode4, parseList, parseUserPin };
+module.exports = { TERMINATOR, classify, CMD, MATCH, parseFirmware, firmwareRevision, supportsMode4, parseList, parseUserPin };

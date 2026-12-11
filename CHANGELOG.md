@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+- New: security system tiles report **Status Fault** while the panel reports mains, battery or phone line trouble. Set `"phoneLineFault": false` to leave the phone line out (e.g. when none is connected).
+- New: `stayMode` (`"home"`, default, or `"night"`) chooses which Home app mode the panel's stay arming appears as. The other mode is hidden from the tiles. Previously Night was offered, armed stay and then showed as Home.
+- New: `"exposePhoneLineSensor": false` hides the Phone Line sensor on the Panel Status accessory (and removes it if it was already in HomeKit).
+- New: zone sensors report **Status Active** off while the zone is bypassed.
+- New: accessories show the panel firmware as their Firmware version.
+- Fix: firmware replies in the form `ECi FW Ver. 10.3.61 (...)` were not recognised, so the log said `Panel firmware: unknown` and the MODE 4 firmware check was skipped.
+- Fix: a failed or partial zone discovery (`autoDiscoverZones`) no longer removes previously discovered zones from HomeKit. Stale zones are pruned only after a complete discovery, and a failed discovery is retried on the next reconnect.
+- Fix: arm commands no longer treat a stray "OK Disarm" reply as their acknowledgement ("arm" matched inside "disarm").
+- Fix: if the panel is unreachable from startup, a warning is now logged after `disconnectWarnSeconds` (previously only debug messages, indefinitely).
+- Fix: a zone, output or area number listed twice in the config is ignored with a warning instead of registering a duplicate accessory, which crashed Homebridge.
+- Fix: if MODE 4 cannot be restored after a per-area disarm, the plugin no longer assumes MODE 4 is active; it resets the connection so the handshake renegotiates it. MODE 4 is now also restored when the reply to MODE 2 is lost.
+- Fix: changing a zone's sensor type removes the old sensor from the accessory instead of leaving both in HomeKit.
+- Fix: zones in more than one area (common zones) now mark each of their areas as triggered. Previously zone discovery kept only the last area that reported the zone, replacing any area set in the config.
+- Fix: a panel line such as `constructor` or `toString` no longer throws inside the socket data handler.
+- Fix: the handshake no longer leaves a listener behind when the panel doesn't answer the first STATUS within 5 s.
+- Fix: data received without a line terminator is discarded past 8 KiB instead of being buffered without limit.
+
 ## 0.3.3
 - Node.js 24 support: `engines` now allows `^24.0.0`; CI runs Node 18, 20, 22 and 24. The code uses no APIs removed or deprecated in Node 24 (tests also pass with `--throw-deprecation`).
 - CI: `actions/checkout@v6` and `actions/setup-node@v6` (native Node 24 runtime, clears the "Node.js 20 is deprecated" warning).
