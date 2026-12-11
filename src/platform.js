@@ -63,11 +63,13 @@ class ArrowheadPlatform {
     const prefix = c.name || 'Alarm';
     this.phoneLineFault = c.phoneLineFault !== false;
     this.exposePhoneLineSensor = c.exposePhoneLineSensor !== false;
-    this.stayMode = c.stayMode === undefined ? 'home' : String(c.stayMode).toLowerCase();
+    this.stayMode = c.stayMode === undefined ? 'home' : String(c.stayMode).trim().toLowerCase();
     if (!['home', 'night'].includes(this.stayMode)) {
       this.log.warn(`stayMode "${c.stayMode}" is not "home" or "night"; using "home"`);
       this.stayMode = 'home';
     }
+    // Logged so a Home app showing the other mode can be told apart from a config that didn't apply.
+    this.log.info(`Security system modes: ${this.stayMode === 'night' ? 'Away, Night, Off' : 'Home, Away, Off'} (stayMode "${this.stayMode}")`);
     this.areas = [...new Set((c.areas && c.areas.length ? c.areas : [1]).map(Number))];
     const zones = (c.zones || []).map((z) => ({ number: +z.number, name: z.name || `Zone ${z.number}`, type: z.type || 'contact', area: z.area }));
     const zoneAreas = {};
