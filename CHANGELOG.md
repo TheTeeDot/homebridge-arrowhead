@@ -1,7 +1,7 @@
 # Changelog
 
 ## Unreleased
-- New: security system tiles report **Status Fault** while the panel reports mains, battery or phone line trouble.
+- New: security system tiles report **Status Fault** while the panel reports mains, battery or phone line trouble. Set `"phoneLineFault": false` to leave the phone line out (e.g. when none is connected).
 - New: `stayMode` (`"home"`, default, or `"night"`) chooses which Home app mode the panel's stay arming appears as. The other mode is hidden from the tiles. Previously Night was offered, armed stay and then showed as Home.
 - New: zone sensors report **Status Active** off while the zone is bypassed.
 - New: accessories show the panel firmware as their Firmware version.

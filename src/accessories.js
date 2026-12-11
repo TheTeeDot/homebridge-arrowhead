@@ -84,8 +84,8 @@ class SecurityAccessory extends Base {
     this.svc.updateCharacteristic(C.StatusFault, this._fault());
   }
 
-  /** GENERAL_FAULT (1) while the panel reports mains, battery or phone line trouble. */
-  _fault() { return this.platform.state.systemFault() ? 1 : 0; }
+  /** GENERAL_FAULT (1) while the panel reports mains, battery or (unless phoneLineFault is off) phone line trouble. */
+  _fault() { return this.platform.state.systemFault({ includeLine: this.platform.phoneLineFault }) ? 1 : 0; }
 }
 
 class MainPanelAccessory extends SecurityAccessory {

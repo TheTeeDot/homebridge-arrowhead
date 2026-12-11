@@ -13,7 +13,7 @@ The wire protocol here is taken from that project's source and its real-capture 
 ## HomeKit mapping
 | ECi | HomeKit |
 |---|---|
-| Whole system (`ARMAWAY` / `ARMSTAY` / `DISARM <user> <pin>`) | Security System: Away / Home (or Night, see `stayMode`) / Off; Fault while mains, battery or phone line is in trouble; Tampered |
+| Whole system (`ARMAWAY` / `ARMSTAY` / `DISARM <user> <pin>`) | Security System: Away / Home (or Night, see `stayMode`) / Off; Fault while mains, battery or phone line is in trouble (phone line optional, `phoneLineFault`); Tampered |
 | Each area (opt-in, default on if >1 area): `ARMAREA` / `STAYAREA`, disarm via `MODE 2` sequence | Security System per area |
 | Zone | Contact / Motion / Smoke / Leak sensor, Fault (trouble, RF supervision), Low Battery, Active (off while bypassed) |
 | Output | Switch (`OUTPUTON` / `OUTPUTOFF`) |
@@ -44,6 +44,7 @@ Behaviour notes
   ],
   "outputs": [1, 2],
   "stayMode": "home",
+  "phoneLineFault": true,
   "autoDiscoverZones": false,
   "debugProtocol": false
 }

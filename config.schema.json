@@ -168,6 +168,12 @@
         ],
         "description": "The panel has one stay mode. Choose which Home app mode it appears as; the other mode is hidden from the security system tiles."
       },
+      "phoneLineFault": {
+        "title": "Phone line trouble shows as a fault",
+        "type": "boolean",
+        "default": true,
+        "description": "Mark the security system tiles as faulty when the panel reports a phone line failure. Turn off if no phone line is connected. Mains and battery trouble always show as a fault."
+      },
       "exposeSystemSensors": {
         "title": "Expose AC power, battery, phone line and tamper",
         "type": "boolean",

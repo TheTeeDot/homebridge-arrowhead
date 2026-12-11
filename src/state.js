@@ -89,10 +89,10 @@ class PanelState extends EventEmitter {
     }
   }
 
-  /** A panel-wide trouble condition: mains failure, panel battery failure or phone line failure. */
-  systemFault() {
+  /** A panel-wide trouble condition: mains failure, panel battery failure or (optionally) phone line failure. */
+  systemFault({ includeLine = true } = {}) {
     const s = this.system;
-    return !s.mainsOk || !s.batteryOk || !s.lineOk;
+    return !s.mainsOk || !s.batteryOk || (includeLine && !s.lineOk);
   }
 
   /** Zones in alarm that count for an area (unmapped zones count for every area). */
