@@ -66,6 +66,6 @@ See `PROGRESS.md` for the analysis log and open questions.
 ```
 sudo npm install -g github:theteedot/homebridge-arrowhead
 # or from a release tarball:
-sudo npm install -g ./homebridge-arrowhead-0.4.1.tgz
+sudo npm install -g ./homebridge-arrowhead-0.4.2.tgz
 ```
 The platform name in `config.json` stays `"platform": "ArrowheadECi"`.
