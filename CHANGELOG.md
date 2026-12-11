@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.4.2
 - New: the log shows which modes the security system tiles offer at startup (e.g. `Security system modes: Away, Night, Off (stayMode "night")`), so a Home app still showing the old modes can be told apart from a `stayMode` setting that didn't apply.
 - Fix: `stayMode` ignores surrounding spaces (`"night "` was rejected and fell back to Home).
-- Fix: the accessories' Firmware could stay at 0.0. The plugin took the first reply after `VERSION` as the firmware, so a stray reply (such as a late `OK MODE 4`) left it unknown. It now waits for the firmware line itself.
+- Fix: the panel firmware could be read as unknown. The plugin took the first reply after `VERSION` as the firmware, so a stray reply (such as a late `OK MODE 4`) was used instead. It now waits for the firmware line itself.
+- Note: the Home app keeps the Firmware it first saw for an accessory (often 0.0, from before the panel connected), because a changed value alone doesn't make HomeKit reload the accessory. Restarting the home hub, or a structural change such as toggling `exposePhoneLineSensor`, refreshes it.
 
 ## 0.4.1
 - Node.js 26 support: `engines` now allows `^26.0.0`, and CI tests Node 26 on Ubuntu 24.04 and 26.04. The tests pass on Node 26.15.0 with `--throw-deprecation --pending-deprecation`. Homebridge 2.x supports Node 26; Homebridge 1.x does not list it.
