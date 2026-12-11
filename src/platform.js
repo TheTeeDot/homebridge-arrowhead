@@ -61,6 +61,7 @@ class ArrowheadPlatform {
   _start() {
     const c = this.config;
     const prefix = c.name || 'Alarm';
+    this.phoneLineFault = c.phoneLineFault !== false;
     this.stayMode = c.stayMode === undefined ? 'home' : String(c.stayMode).toLowerCase();
     if (!['home', 'night'].includes(this.stayMode)) {
       this.log.warn(`stayMode "${c.stayMode}" is not "home" or "night"; using "home"`);

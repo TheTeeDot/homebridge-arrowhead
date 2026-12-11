@@ -76,6 +76,19 @@ function testStatusFault() {
   assert.deepStrictEqual(faults(), [0, 0, 0], 'tamper has its own characteristic, not a fault');
 }
 
+function testPhoneLineFaultOptional() {
+  const { p } = makePlatform(config({ phoneLineFault: false }));
+  const faults = () => tiles.map((k) => char(p, k, C.StatusFault).get());
+  p.state.apply({ type: 'system', key: 'lineOk', value: false });
+  assert.deepStrictEqual(faults(), [0, 0, 0], 'phone line failure ignored when phoneLineFault is off');
+  assert.deepStrictEqual(tiles.map((k) => p.handlers.get(k).svc.vals.get(C.StatusFault)), [0, 0, 0]);
+  p.state.apply({ type: 'system', key: 'mainsOk', value: false });
+  assert.deepStrictEqual(faults(), [1, 1, 1], 'mains failure still a fault');
+  p.state.apply({ type: 'system', key: 'mainsOk', value: true });
+  assert.deepStrictEqual(faults(), [0, 0, 0], 'line still down, but not counted');
+  assert.strictEqual(p.handlers.get('system').line.getCharacteristic(C.ContactSensorState).get(), 1, 'Phone Line sensor still reports it');
+}
+
 function testStatusActive() {
   const { p } = makePlatform(config());
   const active = () => char(p, 'zone:3', C.StatusActive).get();
@@ -126,6 +139,7 @@ async function testFirmwareRevisionOnAccessories() {
     await testStayShownAsNight();
     testStayModeValidation();
     testStatusFault();
+    testPhoneLineFaultOptional();
     testStatusActive();
     testFirmwareParsing();
     await testFirmwareRevisionOnAccessories();
