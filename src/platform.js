@@ -109,7 +109,7 @@ class ArrowheadPlatform {
       for (const area of this.areas) {
         const zs = await this.client.queryZones(area);
         for (const n of zs) {
-          this.state.zoneArea.set(n, area);
+          this.state.addZoneArea(n, area);                  // add, don't replace: zones can be in several areas
           if (known.has(n)) continue;
           known.add(n);
           this._addZone({ number: n, name: `Zone ${String(n).padStart(3, '0')}`, type: 'contact', area });

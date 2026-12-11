@@ -1,10 +1,13 @@
 'use strict';
 // Regression tests for: arm acks matching "disarm", silent startup when the panel is unreachable,
 // duplicate config entries crashing Homebridge, failed zone discovery pruning cached zones,
-// the panel being left in MODE 2 after a per-area disarm, and stale sensor services after a zone type change.
+// the panel being left in MODE 2 after a per-area disarm, stale sensor services after a zone type change,
+// inherited object keys parsed as system events, a leaked handshake listener, unbounded line buffering,
+// and zones that belong to several areas.
 const net = require('net');
 const assert = require('assert');
-const { MATCH } = require('../src/protocol');
+const { MATCH, classify } = require('../src/protocol');
+const { PanelState } = require('../src/state');
 const { ArrowheadClient } = require('../src/client');
 const { ArrowheadPlatform } = require('../src/platform');
 const { makeApi, silentLog } = require('./helpers/fake-homebridge');
@@ -216,8 +219,70 @@ async function testZoneTypeChange() {
   assert.strictEqual(p.handlers.get('zone:4').svc, p.cached.get('uuid:127.0.0.1:zone:4').services[1], 'existing service reused, not replaced');
 }
 
+async function testInheritedKeysAreNotEvents() {
+  for (const t of ['constructor', 'toString', '__proto__', 'hasOwnProperty', 'valueOf']) {
+    assert.deepStrictEqual(classify(t), { kind: 'reply', text: t }, `"${t}" is a reply, and must not throw`);
+  }
+  assert.deepStrictEqual(classify('MF').event, { type: 'system', key: 'mainsOk', value: false }, 'real system codes still parse');
+}
+
+async function testHandshakeListenerRemoved() {
+  // Panel ignores the first STATUS, so the handshake's 5 s wait for a first line times out.
+  let statuses = 0;
+  const server = await listen((s) => {
+    s.on('error', () => {});
+    s.on('data', (d) => {
+      for (const cmd of d.toString().split('\n').filter(Boolean)) {
+        if (cmd === 'STATUS') { if (statuses++ > 0) s.write('D1\nRO1\n'); }
+        else if (cmd === 'mode ?') s.write('MODE 4\n');
+        else if (cmd === 'VERSION') s.write('ECi F/W Ver. 10.3.51\n');
+      }
+    });
+  });
+  const c = new ArrowheadClient({ host: '127.0.0.1', port: server.address().port, userPin: '1 123',
+                                  settleMs: 10, keepAliveSeconds: 3600, log: silentLog() });
+  // Look when the handshake moves on to its first query, before a later line could consume a leftover listener.
+  const counts = [];
+  const exchange = c._exchange.bind(c);
+  c._exchange = (...args) => { counts.push(c.listenerCount('raw')); return exchange(...args); };
+  c.start();
+  await new Promise((r) => c.once('ready', r));
+  assert.strictEqual(counts[0], 0, 'no "raw" listener left after the handshake wait timed out');
+  c.stop(); server.close();
+}
+
+async function testLineBufferBounded() {
+  const c = new ArrowheadClient({ host: '127.0.0.1', userPin: '1 123', log: silentLog() });   // never started
+  const events = [];
+  c.on('event', (e) => events.push(e));
+  c._onData('ZO');                                     // a normal partial line is kept...
+  c._onData('8\n');                                    // ...and completed by the next chunk
+  c._onData('x'.repeat(10000));                        // garbage with no newline is dropped, not accumulated
+  assert.strictEqual(c.buffer, '');
+  c._onData('ZO7\n');                                  // and parsing carries on afterwards
+  assert.deepStrictEqual(events.map((e) => e.zone), [8, 7]);
+}
+
+async function testZoneInSeveralAreas() {
+  const st = new PanelState({ areas: [1, 2, 3], zoneAreas: { 5: [1, 2], 6: 3 } });
+  st.apply({ type: 'zone', zone: 5, alarm: true });
+  assert.deepStrictEqual([1, 2, 3].map((a) => st.areaStatus(a)), ['triggered', 'triggered', 'disarmed'], 'common zone triggers each of its areas');
+
+  // Discovery reporting a zone in several areas keeps all of them (and the configured one).
+  const { p } = platform({ areas: [1, 2], autoDiscoverZones: true, zones: [{ number: 4, name: 'Shed', area: 2 }] });
+  p.client.queryZones = async (area) => (area === 1 ? [4, 5] : [5]);
+  await p._onReady();
+  assert.deepStrictEqual([...p.state.zoneArea.get(5)].sort(), [1, 2]);
+  assert.deepStrictEqual([...p.state.zoneArea.get(4)].sort(), [1, 2], 'configured area kept, discovered area added');
+  p.state.apply({ type: 'zone', zone: 5, alarm: true });
+  const CS = p.api.hap.Characteristic.SecuritySystemCurrentState;
+  const cur = (k) => p.handlers.get(k).svc.getCharacteristic(p.api.hap.Characteristic.SecuritySystemCurrentState).get();
+  assert.strictEqual(cur('area:1'), CS.ALARM_TRIGGERED);
+  assert.strictEqual(cur('area:2'), CS.ALARM_TRIGGERED, 'before the fix only the last-discovered area was triggered');
+}
+
 (async () => {
-  const dog = setTimeout(() => { console.error('TEST TIMEOUT'); process.exit(2); }, 30000);
+  const dog = setTimeout(() => { console.error('TEST TIMEOUT'); process.exit(2); }, 60000);
   try {
     await testMatchers();
     await testStrayDisarmAck();
@@ -228,6 +293,10 @@ async function testZoneTypeChange() {
     await testMode4RestoreFails();
     await testMode2ReplyLost();
     await testZoneTypeChange();
+    await testInheritedKeysAreNotEvents();
+    await testHandshakeListenerRemoved();
+    await testLineBufferBounded();
+    await testZoneInSeveralAreas();
     console.log('regression tests passed');
     clearTimeout(dog);
     process.exit(0);

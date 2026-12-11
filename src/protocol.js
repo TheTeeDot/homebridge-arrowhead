@@ -71,7 +71,7 @@ function classify(line) {
   }
   if (/^[ADS]\d+(-.*)?$/.test(t)) return { kind: 'event', event: null, text: t };
 
-  if (SYSTEM_CODES[t]) {
+  if (Object.hasOwn(SYSTEM_CODES, t)) {               // own keys only: "constructor" etc. are replies, not events
     const [key, value] = SYSTEM_CODES[t];
     return { kind: 'event', text: t, event: { type: 'system', key, value } };
   }
