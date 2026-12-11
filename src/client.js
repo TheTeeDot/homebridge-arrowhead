@@ -4,6 +4,7 @@ const { EventEmitter } = require('events');
 const { TERMINATOR, classify, CMD, MATCH, parseFirmware, supportsMode4, parseList, parseUserPin } = require('./protocol');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const MAX_LINE = 8192; // panel lines are short; more than this without a newline is garbage, not a line
 const redact = (line) => line.replace(/^(DISARM \S+ ).+$/, '$1****');
 
 /**
@@ -158,7 +159,11 @@ class ArrowheadClient extends EventEmitter {
     const alive = () => { if (gen !== this.gen || !this.connected) throw new Error('Connection closed during handshake'); };
     await sleep(1000); alive();                         // HA waits 1 s after TCP connect
     this._write(CMD.status());                          // "authentication" = panel answers STATUS
-    await new Promise((res) => { const t = setTimeout(res, 5000); this.once('raw', () => { clearTimeout(t); res(); }); });
+    await new Promise((res) => {
+      const onRaw = () => { clearTimeout(t); res(); };
+      const t = setTimeout(() => { this.off('raw', onRaw); res(); }, 5000);   // don't leave the listener behind
+      this.once('raw', onRaw);
+    });
     alive();
 
     let mode = null;
@@ -205,6 +210,10 @@ class ArrowheadClient extends EventEmitter {
       const line = this.buffer.slice(0, i);
       this.buffer = this.buffer.slice(i).replace(/^\r?\n/, '');
       this._onLine(line);
+    }
+    if (this.buffer.length > MAX_LINE) {
+      this.log.debug(`Discarded ${this.buffer.length} bytes received without a line terminator`);
+      this.buffer = '';
     }
   }
 
