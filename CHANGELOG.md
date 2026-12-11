@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
+Upgrading from 0.3.x:
+- **Night is no longer offered by default.** The panel has one stay mode, which now appears as Home only. If an automation or scene sets the alarm to Night, change it to Home, or set `"stayMode": "night"` to show stay as Night instead. The Home app may keep showing the old modes until Homebridge restarts.
+- **A zone's configured `area` is now combined with the areas zone discovery reports**, instead of being replaced by them. A zone set to area 1 that the panel also lists in area 2 now triggers both.
+- **No phone line connected?** Set `"phoneLineFault": false` and `"exposePhoneLineSensor": false`, or the new fault indicator may stay on.
+
 - New: security system tiles report **Status Fault** while the panel reports mains, battery or phone line trouble. Set `"phoneLineFault": false` to leave the phone line out (e.g. when none is connected).
 - New: `stayMode` (`"home"`, default, or `"night"`) chooses which Home app mode the panel's stay arming appears as. The other mode is hidden from the tiles. Previously Night was offered, armed stay and then showed as Home.
 - New: `"exposePhoneLineSensor": false` hides the Phone Line sensor on the Panel Status accessory (and removes it if it was already in HomeKit).
