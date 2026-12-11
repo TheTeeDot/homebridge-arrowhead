@@ -3,6 +3,7 @@
 ## Unreleased
 - New: the log shows which modes the security system tiles offer at startup (e.g. `Security system modes: Away, Night, Off (stayMode "night")`), so a Home app still showing the old modes can be told apart from a `stayMode` setting that didn't apply.
 - Fix: `stayMode` ignores surrounding spaces (`"night "` was rejected and fell back to Home).
+- Fix: the accessories' Firmware could stay at 0.0. The plugin took the first reply after `VERSION` as the firmware, so a stray reply (such as a late `OK MODE 4`) left it unknown. It now waits for the firmware line itself.
 
 ## 0.4.1
 - Node.js 26 support: `engines` now allows `^26.0.0`, and CI tests Node 26 on Ubuntu 24.04 and 26.04. The tests pass on Node 26.15.0 with `--throw-deprecation --pending-deprecation`. Homebridge 2.x supports Node 26; Homebridge 1.x does not list it.
