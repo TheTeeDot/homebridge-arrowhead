@@ -54,6 +54,27 @@ async function testStrayDisarmAck() {
   c.stop(); server.close();
 }
 
+/** A stray reply arriving before the firmware line must not be taken as the version (tile showed Firmware 0.0). */
+async function testStrayReplyBeforeVersion() {
+  const server = await listen((s) => {
+    s.on('error', () => {});
+    const w = (...lines) => s.write(lines.join('\n') + '\n');
+    s.on('data', (d) => {
+      for (const cmd of d.toString().split('\n').filter(Boolean)) {
+        if (cmd === 'STATUS') w('D1', 'RO1');
+        else if (cmd === 'mode ?') w('MODE 4');
+        else if (cmd === 'VERSION') { w('OK MODE 4'); setTimeout(() => w('ECi FW Ver. 10.3.61 (YHFDPDAA)'), 50); }
+      }
+    });
+  });
+  const c = new ArrowheadClient({ host: '127.0.0.1', port: server.address().port, userPin: '1 123',
+                                  settleMs: 10, commandTimeoutMs: 400, keepAliveSeconds: 3600, log: silentLog() });
+  c.start();
+  await new Promise((r) => c.once('ready', r));
+  assert.strictEqual(c.firmware, '10.3.61');
+  c.stop(); server.close();
+}
+
 async function testUnreachableAtStartup() {
   const port = await freePort();
   const { l, log } = recLog();
@@ -271,6 +292,7 @@ async function testZoneInSeveralAreas() {
   try {
     await testMatchers();
     await testStrayDisarmAck();
+    await testStrayReplyBeforeVersion();
     await testUnreachableAtStartup();
     await testDuplicateConfig();
     await testDiscoveryFailureKeepsZones();

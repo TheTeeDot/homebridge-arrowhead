@@ -176,7 +176,11 @@ class ArrowheadClient extends EventEmitter {
       } catch (e) { this.mode4 = false; this.log.warn(`MODE 4 not available (${e.message}); area commands disabled`); }
     }
     try {
-      const v = await this._exchange(CMD.version(), (t) => ({ value: t }), 8000);
+      // Wait for the firmware line itself: a stray reply (e.g. a late "OK MODE 4") must not be taken as the version.
+      const v = await this._exchange(CMD.version(), (t) => {
+        if (MATCH.isError(t)) throw new Error(t);
+        return parseFirmware(t) ? { value: t } : undefined;
+      }, 8000);
       this.firmware = parseFirmware(v) || this.firmware;
     } catch (e) { /* keep previous */ }
     const summary = `Panel firmware: ${this.firmware || 'unknown'} | MODE 4: ${this.mode4}` +
