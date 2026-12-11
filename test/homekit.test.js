@@ -3,7 +3,8 @@
 // bypassed zones, and the panel firmware as the accessories' Firmware.
 const assert = require('assert');
 const { parseFirmware, firmwareRevision, supportsMode4 } = require('../src/protocol');
-const { makePlatform, Characteristic: C } = require('./helpers/fake-homebridge');
+const { ArrowheadPlatform } = require('../src/platform');
+const { makeApi, makePlatform, silentLog, Characteristic: C } = require('./helpers/fake-homebridge');
 
 const CS = C.SecuritySystemCurrentState, T = C.SecuritySystemTargetState;
 const config = (extra) => ({ areas: [1, 2], zones: [{ number: 3, name: 'Hall', type: 'motion', area: 1 }], ...extra });
@@ -89,6 +90,36 @@ function testPhoneLineFaultOptional() {
   assert.strictEqual(p.handlers.get('system').line.getCharacteristic(C.ContactSensorState).get(), 1, 'Phone Line sensor still reports it');
 }
 
+function testPhoneLineSensorHidden() {
+  const sub = (acc, name) => acc.services.find((x) => x.subtype === name);
+  assert.ok(sub(makePlatform(config()).p.accessories.get('system'), 'line'), 'Phone Line sensor shown by default');
+
+  const { p } = makePlatform(config({ exposePhoneLineSensor: false }));
+  const acc = p.accessories.get('system');
+  assert.strictEqual(sub(acc, 'line'), undefined, 'not created when hidden');
+  assert.ok(sub(acc, 'mains') && sub(acc, 'tamper'), 'other sensors kept');
+
+  p.state.apply({ type: 'system', key: 'lineOk', value: false });       // refresh() must cope with no line sensor
+  p.state.apply({ type: 'system', key: 'mainsOk', value: false });
+  assert.strictEqual(p.handlers.get('system').mains.vals.get(C.ContactSensorState), 1);
+  assert.strictEqual(char(p, 'main', C.StatusFault).get(), 1, 'fault setting is independent of hiding the sensor');
+}
+
+function testPhoneLineSensorRemovedFromCache() {
+  // Simulate an accessory saved by an earlier run with the Phone Line sensor shown.
+  const first = makePlatform(config());
+  const saved = first.p.accessories.get('system');
+  assert.ok(saved.services.some((x) => x.subtype === 'line'));
+  const fake = makeApi();
+  const p = new ArrowheadPlatform(silentLog(),
+    { host: '127.0.0.1', port: 1, userPin: '1 123', ...config({ exposePhoneLineSensor: false }) }, fake.api);
+  p.configureAccessory(saved);
+  fake.handlers.didFinishLaunching(); p.client.stop();
+  assert.strictEqual(p.accessories.get('system'), saved, 'cached accessory reused');
+  assert.strictEqual(saved.services.some((x) => x.subtype === 'line'), false, 'Phone Line removed from the cached accessory');
+  assert.ok(saved.services.some((x) => x.subtype === 'mains'));
+}
+
 function testStatusActive() {
   const { p } = makePlatform(config());
   const active = () => char(p, 'zone:3', C.StatusActive).get();
@@ -140,6 +171,8 @@ async function testFirmwareRevisionOnAccessories() {
     testStayModeValidation();
     testStatusFault();
     testPhoneLineFaultOptional();
+    testPhoneLineSensorHidden();
+    testPhoneLineSensorRemovedFromCache();
     testStatusActive();
     testFirmwareParsing();
     await testFirmwareRevisionOnAccessories();

@@ -179,6 +179,12 @@
         "type": "boolean",
         "default": true
       },
+      "exposePhoneLineSensor": {
+        "title": "Expose phone line sensor",
+        "type": "boolean",
+        "default": true,
+        "description": "Show the Phone Line sensor on the Panel Status accessory. Turn off if no phone line is connected (see also 'Phone line trouble shows as a fault')."
+      },
       "autoDiscoverZones": {
         "title": "Auto-discover zones",
         "type": "boolean",

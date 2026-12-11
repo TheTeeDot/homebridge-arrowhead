@@ -3,6 +3,7 @@
 ## Unreleased
 - New: security system tiles report **Status Fault** while the panel reports mains, battery or phone line trouble. Set `"phoneLineFault": false` to leave the phone line out (e.g. when none is connected).
 - New: `stayMode` (`"home"`, default, or `"night"`) chooses which Home app mode the panel's stay arming appears as. The other mode is hidden from the tiles. Previously Night was offered, armed stay and then showed as Home.
+- New: `"exposePhoneLineSensor": false` hides the Phone Line sensor on the Panel Status accessory (and removes it if it was already in HomeKit).
 - New: zone sensors report **Status Active** off while the zone is bypassed.
 - New: accessories show the panel firmware as their Firmware version.
 - Fix: firmware replies in the form `ECi FW Ver. 10.3.61 (...)` were not recognised, so the log said `Panel firmware: unknown` and the MODE 4 firmware check was skipped.

@@ -218,7 +218,13 @@ class SystemAccessory extends Base {
       return s;
     };
     this.mains = contact('mains', 'AC Power', () => (sys().mainsOk ? 0 : 1));
-    this.line = contact('line', 'Phone Line', () => (sys().lineOk ? 0 : 1));
+    if (platform.exposePhoneLineSensor) this.line = contact('line', 'Phone Line', () => (sys().lineOk ? 0 : 1));
+    else {
+      // Hidden: also remove it from an accessory cached while it was shown.
+      const old = accessory.getServiceById(Service.ContactSensor, 'line');
+      if (old) accessory.removeService(old);
+      this.line = null;
+    }
     this.tamper = contact('tamper', 'Panel Tamper', () => (sys().tamper ? 1 : 0));
     this.tamper.getCharacteristic(C.StatusTampered).onGet(this.get(() => (sys().tamper ? 1 : 0)));
   }
@@ -227,7 +233,7 @@ class SystemAccessory extends Base {
     this.bat.updateCharacteristic(C.StatusLowBattery, s.batteryOk ? 0 : 1);
     this.bat.updateCharacteristic(C.BatteryLevel, s.batteryOk ? 100 : 10);
     this.mains.updateCharacteristic(C.ContactSensorState, s.mainsOk ? 0 : 1);
-    this.line.updateCharacteristic(C.ContactSensorState, s.lineOk ? 0 : 1);
+    if (this.line) this.line.updateCharacteristic(C.ContactSensorState, s.lineOk ? 0 : 1);
     this.tamper.updateCharacteristic(C.ContactSensorState, s.tamper ? 1 : 0);
     this.tamper.updateCharacteristic(C.StatusTampered, s.tamper ? 1 : 0);
   }
