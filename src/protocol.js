@@ -103,9 +103,11 @@ const CMD = {
 };
 
 // ---- Reply matchers: true = success ack. Any other non-ERR line keeps waiting. ----------------
+// "arm" must not match inside "disarm": a late "OK Disarm" must never complete an arm command.
+const ARM = /(?<!dis)arm/i;
 const MATCH = {
-  armAway:   (t) => /\bOK\b/i.test(t) && /arm/i.test(t),
-  armStay:   (t) => /\bOK\b/i.test(t) && /(arm|stay)/i.test(t),
+  armAway:   (t) => /\bOK\b/i.test(t) && ARM.test(t),
+  armStay:   (t) => /\bOK\b/i.test(t) && (ARM.test(t) || /stay/i.test(t)),
   stayArea:  (t) => /\bOK\b/i.test(t) && /stay/i.test(t),
   disarm:    (t) => /\bOK\b/i.test(t) && /disarm/i.test(t),
   bypass:    (t) => /^OK BYPASS/i.test(t),     // "OK Bypass" or "OK Bypass 3" (fw dependent)

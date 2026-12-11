@@ -14,7 +14,8 @@ class ArrowheadPlatform {
     this.handlers = new Map();  // "main" | "area:1" | "zone:5" | "bypass:5" | "output:2" | "system" | "keypad:panic"
     this.seen = new Set();
     this.timers = new Map();
-    this.discovered = false;
+    this.discovered = false;    // set only once zone discovery has succeeded for every area
+    this.discovering = false;
 
     if (!this.config.host) { log.error('Config "host" is required - plugin disabled.'); return; }
     api.on('didFinishLaunching', () => this._start());
@@ -36,6 +37,12 @@ class ArrowheadPlatform {
 
   _register(key, kind, id, name, Handler, extra) {
     const uuid = this.api.hap.uuid.generate(`${this.config.host}:${kind}:${id}`);
+    // A repeated number in the config would register a second accessory with the same UUID, which HAP rejects
+    // by throwing (taking Homebridge down). Keep the first one.
+    if (this.seen.has(uuid)) {
+      this.log.warn(`Duplicate ${kind} ${id} in config ignored`);
+      return this.handlers.get(key);
+    }
     let acc = this.cached.get(uuid);
     const isNew = !acc;
     if (isNew) { acc = new this.api.platformAccessory(name, uuid); acc.platformApi = this.api; }
@@ -49,7 +56,7 @@ class ArrowheadPlatform {
   _start() {
     const c = this.config;
     const prefix = c.name || 'Alarm';
-    this.areas = (c.areas && c.areas.length ? c.areas : [1]).map(Number);
+    this.areas = [...new Set((c.areas && c.areas.length ? c.areas : [1]).map(Number))];
     const zones = (c.zones || []).map((z) => ({ number: +z.number, name: z.name || `Zone ${z.number}`, type: z.type || 'contact', area: z.area }));
     const zoneAreas = {};
     for (const z of zones) if (z.area) zoneAreas[z.number] = z.area;
@@ -95,8 +102,8 @@ class ArrowheadPlatform {
   async _onReady() {
     // Make HomeKit reflect whatever STATUS reported during the handshake.
     for (const h of this.handlers.values()) h.refresh();
-    if (!this.config.autoDiscoverZones || this.discovered) return;
-    this.discovered = true;
+    if (!this.config.autoDiscoverZones || this.discovered || this.discovering) return;
+    this.discovering = true;
     const known = new Set((this.config.zones || []).map((z) => +z.number));
     try {
       for (const area of this.areas) {
@@ -109,8 +116,15 @@ class ArrowheadPlatform {
         }
       }
       this.log.info(`Zone discovery found ${known.size} zones`);
-    } catch (e) { this.log.warn(`Zone discovery failed: ${e.message}`); }
-    this._pruneStale();
+      this.discovered = true;
+      // Prune only after a complete discovery: after a failed or partial one, cached zones that were not
+      // re-found may still exist, and removing them would lose their HomeKit rooms and automations.
+      this._pruneStale();
+    } catch (e) {
+      this.log.warn(`Zone discovery failed: ${e.message}. Keeping previously discovered zones; will retry on the next reconnect.`);
+    } finally {
+      this.discovering = false;
+    }
   }
 
   _onChange(ch) {
