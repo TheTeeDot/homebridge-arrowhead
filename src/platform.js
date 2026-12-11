@@ -1,5 +1,6 @@
 'use strict';
 const { ArrowheadClient } = require('./client');
+const { firmwareRevision } = require('./protocol');
 const { PanelState } = require('./state');
 const { MainPanelAccessory, AreaAccessory, ZoneAccessory, OutputAccessory, BypassAccessory,
         KeypadAlarmAccessory, SystemAccessory } = require('./accessories');
@@ -12,6 +13,8 @@ class ArrowheadPlatform {
     this.log = log; this.config = config || {}; this.api = api;
     this.cached = new Map();    // uuid -> restored PlatformAccessory
     this.handlers = new Map();  // "main" | "area:1" | "zone:5" | "bypass:5" | "output:2" | "system" | "keypad:panic"
+    this.accessories = new Map(); // same keys -> PlatformAccessory
+    this.firmwareRevision = null;
     this.seen = new Set();
     this.timers = new Map();
     this.discovered = false;    // set only once zone discovery has succeeded for every area
@@ -47,7 +50,9 @@ class ArrowheadPlatform {
     const isNew = !acc;
     if (isNew) { acc = new this.api.platformAccessory(name, uuid); acc.platformApi = this.api; }
     acc.displayName = name;
+    this.accessories.set(key, acc);
     this.handlers.set(key, new Handler(this, acc, extra !== undefined ? extra : id));
+    if (this.firmwareRevision) this._setFirmwareRevision(acc);   // e.g. zones discovered after the handshake
     if (isNew) this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [acc]);
     this.seen.add(uuid);
     return this.handlers.get(key);
@@ -56,6 +61,11 @@ class ArrowheadPlatform {
   _start() {
     const c = this.config;
     const prefix = c.name || 'Alarm';
+    this.stayMode = c.stayMode === undefined ? 'home' : String(c.stayMode).toLowerCase();
+    if (!['home', 'night'].includes(this.stayMode)) {
+      this.log.warn(`stayMode "${c.stayMode}" is not "home" or "night"; using "home"`);
+      this.stayMode = 'home';
+    }
     this.areas = [...new Set((c.areas && c.areas.length ? c.areas : [1]).map(Number))];
     const zones = (c.zones || []).map((z) => ({ number: +z.number, name: z.name || `Zone ${z.number}`, type: z.type || 'contact', area: z.area }));
     const zoneAreas = {};
@@ -102,6 +112,11 @@ class ArrowheadPlatform {
   async _onReady() {
     // Make HomeKit reflect whatever STATUS reported during the handshake.
     for (const h of this.handlers.values()) h.refresh();
+    const rev = firmwareRevision(this.client.firmware);
+    if (rev && rev !== this.firmwareRevision) {
+      this.firmwareRevision = rev;
+      for (const acc of this.accessories.values()) this._setFirmwareRevision(acc);
+    }
     if (!this.config.autoDiscoverZones || this.discovered || this.discovering) return;
     this.discovering = true;
     const known = new Set((this.config.zones || []).map((z) => +z.number));
@@ -125,6 +140,12 @@ class ArrowheadPlatform {
     } finally {
       this.discovering = false;
     }
+  }
+
+  /** Panel firmware as the accessory's Firmware (shown in Home under the accessory's details). */
+  _setFirmwareRevision(acc) {
+    const { Service, Characteristic } = this.api.hap;
+    acc.getService(Service.AccessoryInformation).setCharacteristic(Characteristic.FirmwareRevision, this.firmwareRevision);
   }
 
   _onChange(ch) {

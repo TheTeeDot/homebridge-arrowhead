@@ -9,8 +9,7 @@ const assert = require('assert');
 const { MATCH, classify } = require('../src/protocol');
 const { PanelState } = require('../src/state');
 const { ArrowheadClient } = require('../src/client');
-const { ArrowheadPlatform } = require('../src/platform');
-const { makeApi, silentLog } = require('./helpers/fake-homebridge');
+const { silentLog, makePlatform } = require('./helpers/fake-homebridge');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const recLog = () => {
@@ -85,21 +84,7 @@ async function testUnreachableAtStartup() {
   c2.stop(); s2.close();
 }
 
-/** Build a platform whose client never touches the network. */
-function platform(config, { cached = [] } = {}) {
-  const fake = makeApi();
-  const { l, log } = recLog();
-  const p = new ArrowheadPlatform(log, { host: '127.0.0.1', port: 1, userPin: '1 123', ...config }, fake.api);
-  for (const [name, key, services = []] of cached) {
-    const acc = fake.cachedAccessory(name, key);
-    for (const svc of services) acc.addService(fake.api.hap.Service[svc], name);   // services saved by an earlier run
-    p.configureAccessory(acc);
-  }
-  fake.handlers.didFinishLaunching();
-  p.client.stop(); p.client.connected = true; p.client.synced = true;
-  p.client.status = async () => {};
-  return { p, l, ...fake };
-}
+const platform = makePlatform;
 
 async function testDuplicateConfig() {
   const { p, l, registered } = platform({
