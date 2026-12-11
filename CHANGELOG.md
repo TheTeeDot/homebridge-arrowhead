@@ -5,6 +5,8 @@
 - Fix: arm commands no longer treat a stray "OK Disarm" reply as their acknowledgement ("arm" matched inside "disarm").
 - Fix: if the panel is unreachable from startup, a warning is now logged after `disconnectWarnSeconds` (previously only debug messages, indefinitely).
 - Fix: a zone, output or area number listed twice in the config is ignored with a warning instead of registering a duplicate accessory, which crashed Homebridge.
+- Fix: if MODE 4 cannot be restored after a per-area disarm, the plugin no longer assumes MODE 4 is active; it resets the connection so the handshake renegotiates it. MODE 4 is now also restored when the reply to MODE 2 is lost.
+- Fix: changing a zone's sensor type removes the old sensor from the accessory instead of leaving both in HomeKit.
 
 ## 0.3.3
 - Node.js 24 support: `engines` now allows `^24.0.0`; CI runs Node 18, 20, 22 and 24. The code uses no APIs removed or deprecated in Node 24 (tests also pass with `--throw-deprecation`).

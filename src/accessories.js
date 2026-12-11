@@ -96,7 +96,14 @@ class ZoneAccessory extends Base {
     const { Service, Characteristic: C } = platform.api.hap;
     this.zone = zone;
     setInfo(accessory, platform.api, `ECi Zone (${zone.type})`, `zone-${zone.number}`);
-    const T = { contact: Service.ContactSensor, motion: Service.MotionSensor, smoke: Service.SmokeSensor, leak: Service.LeakSensor }[zone.type] || Service.ContactSensor;
+    const types = { contact: Service.ContactSensor, motion: Service.MotionSensor, smoke: Service.SmokeSensor, leak: Service.LeakSensor };
+    const T = types[zone.type] || Service.ContactSensor;
+    // A cached accessory keeps the sensor service of its previous type: drop it when the configured type changes.
+    for (const Other of Object.values(types)) {
+      if (Other === T) continue;
+      const old = accessory.getService(Other);
+      if (old) accessory.removeService(old);
+    }
     this.svc = ensureService(accessory, T, accessory.displayName);
     this.svc.getCharacteristic(this._char()).onGet(this.get(() => this._value()));
     this.svc.getCharacteristic(C.StatusFault).onGet(this.get(() => this._fault()));
