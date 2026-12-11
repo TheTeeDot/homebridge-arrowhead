@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Node.js 26 support: `engines` now allows `^26.0.0`, and CI tests Node 26 on Ubuntu 24.04 and 26.04. The tests pass on Node 26.15.0 with `--throw-deprecation --pending-deprecation`. Homebridge 2.x supports Node 26; Homebridge 1.x does not list it.
+
 ## 0.4.0
 Upgrading from 0.3.x:
 - **Night is no longer offered by default.** The panel has one stay mode, which now appears as Home only. If an automation or scene sets the alarm to Night, change it to Home, or set `"stayMode": "night"` to show stay as Night instead. The Home app may keep showing the old modes until Homebridge restarts.
