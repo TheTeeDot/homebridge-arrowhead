@@ -20,8 +20,20 @@ class ArrowheadPlatform {
     this.discovered = false;    // set only once zone discovery has succeeded for every area
     this.discovering = false;
 
-    if (!this.config.host) { log.error('Config "host" is required - plugin disabled.'); return; }
-    api.on('didFinishLaunching', () => this._start());
+    if (!this.config.host || !String(this.config.host).trim()) { log.error('Config "host" is required - plugin disabled.'); return; }
+    const port = this.config.port === undefined || this.config.port === '' ? 9000 : Number(this.config.port);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      log.error(`Config "port" must be a whole number from 1 to 65535 (got ${JSON.stringify(this.config.port)}) - plugin disabled.`);
+      return;
+    }
+    this.port = port;
+    // A startup error must not take Homebridge down with it: log it and leave the plugin disabled.
+    api.on('didFinishLaunching', () => {
+      try { this._start(); } catch (e) {
+        this.log.error(`Startup failed: ${e.message} - plugin disabled. Check the plugin settings.`);
+        if (this.client) this.client.stop();
+      }
+    });
     api.on('shutdown', () => { this.client && this.client.stop(); for (const t of this.timers.values()) clearTimeout(t); });
   }
 
@@ -79,8 +91,9 @@ class ArrowheadPlatform {
     }
     // Logged so a Home app showing the other mode can be told apart from a config that didn't apply.
     this.log.info(`Security system modes: ${this.stayMode === 'night' ? 'Away, Night, Off' : 'Home, Away, Off'} (stayMode "${this.stayMode}")`);
-    this.areas = [...new Set((c.areas && c.areas.length ? c.areas : [1]).map(Number))];
-    const zones = (c.zones || []).map((z) => ({ number: +z.number, name: z.name || `Zone ${z.number}`, type: z.type || 'contact', area: z.area }));
+    const areas = this._list('areas').map(Number).filter((a) => Number.isInteger(a) && a > 0);
+    this.areas = [...new Set(areas.length ? areas : [1])];
+    const zones = this._list('zones').filter((z) => z && Number.isInteger(+z.number) && +z.number > 0).map((z) => ({ number: +z.number, name: z.name || `Zone ${z.number}`, type: z.type || 'contact', area: z.area }));
     const zoneAreas = {};
     for (const z of zones) if (z.area) zoneAreas[z.number] = z.area;
     this.state = new PanelState({ areas: this.areas, zoneAreas });
@@ -92,7 +105,7 @@ class ArrowheadPlatform {
     if (mainPanel) this._register('main', 'main', 'panel', `${prefix}`, MainPanelAccessory, undefined);
     if (areaPanels) for (const a of this.areas) this._register(`area:${a}`, 'area', a, `${prefix} Area ${a}`, AreaAccessory);
     for (const z of zones) this._addZone(z);
-    for (const o of c.outputs || []) this._register(`output:${o}`, 'output', o, `${prefix} Output ${o}`, OutputAccessory);
+    for (const o of this._list('outputs')) this._register(`output:${o}`, 'output', o, `${prefix} Output ${o}`, OutputAccessory);
     if (c.exposeSystemSensors !== false) this._register('system', 'system', 'status', `${prefix} Panel Status`, SystemAccessory, undefined);
     if (c.exposeKeypadAlarms) {
       for (const k of ['panic', 'fire', 'medical']) this._register(`keypad:${k}`, 'keypad', k, `${prefix} ${k[0].toUpperCase() + k.slice(1)} Alarm`, KeypadAlarmAccessory, k);
@@ -103,18 +116,32 @@ class ArrowheadPlatform {
     };
 
     this.client = new ArrowheadClient({
-      host: c.host, port: c.port || 9000, userPin: c.userPin,
+      host: String(c.host).trim(), port: this.port, userPin: c.userPin,
       commandTimeoutMs: c.commandTimeoutMs || 8000, settleMs: c.commandSettleMs === undefined ? 800 : c.commandSettleMs,
       keepAliveSeconds: c.pollIntervalSeconds || 30, log: this.log, debug: !!c.debugProtocol,
       quietReconnects: c.quietReconnects !== false, disconnectWarnSeconds: c.disconnectWarnSeconds || 30,
       areas: this.areas, adaptiveKeepAlive: c.adaptiveKeepAlive !== false
     });
-    this.client.on('event', (ev) => this.state.apply(ev));
-    this.state.on('change', (ch) => this._onChange(ch));
-    this.client.on('connected', () => this.state.reset());
-    this.client.on('ready', () => this._onReady());
+    // Errors in these handlers are logged, never thrown back into the socket or event loop.
+    const guard = (what, f) => (...args) => {
+      try { const r = f(...args); if (r && r.catch) r.catch((e) => this.log.error(`${what}: ${e.message}`)); }
+      catch (e) { this.log.error(`${what}: ${e.message}`); }
+    };
+    this.client.on('event', guard('Panel event', (ev) => this.state.apply(ev)));
+    this.state.on('change', guard('State update', (ch) => this._onChange(ch)));
+    this.client.on('connected', guard('Connect', () => this.state.reset()));
+    this.client.on('ready', guard('Panel sync', () => this._onReady()));
     this.client.start();
     if (!c.autoDiscoverZones) this._pruneStale();
+  }
+
+  /** A config list, or [] with a warning if the setting is not a list (e.g. hand-edited config.json). */
+  _list(key) {
+    const v = this.config[key];
+    if (v === undefined || v === null || v === '') return [];
+    if (Array.isArray(v)) return v;
+    this.log.warn(`Config "${key}" should be a list (e.g. [1, 2]); ignoring ${JSON.stringify(v)}`);
+    return [];
   }
 
   _addZone(z) {
@@ -132,7 +159,7 @@ class ArrowheadPlatform {
     }
     if (!this.config.autoDiscoverZones || this.discovered || this.discovering) return;
     this.discovering = true;
-    const known = new Set((this.config.zones || []).map((z) => +z.number));
+    const known = new Set(this._list('zones').filter(Boolean).map((z) => +z.number));
     try {
       for (const area of this.areas) {
         const zs = await this.client.queryZones(area);
