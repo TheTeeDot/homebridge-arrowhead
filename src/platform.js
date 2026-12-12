@@ -27,6 +27,15 @@ class ArrowheadPlatform {
 
   configureAccessory(accessory) {
     accessory.platformApi = this.api;
+    // Homebridge resets a cached accessory's FirmwareRevision to "0" just before this call, and HomeKit doesn't
+    // pick up a later value change (values aren't part of the accessory configuration). Restore the last known
+    // panel firmware now, so the accessory is published with it rather than with "0".
+    const rev = accessory.context && accessory.context.firmwareRevision;
+    if (rev) {
+      const { Service, Characteristic } = this.api.hap;
+      const info = accessory.getService(Service.AccessoryInformation);
+      if (info) info.setCharacteristic(Characteristic.FirmwareRevision, rev);
+    }
     this.cached.set(accessory.UUID, accessory);
   }
 
@@ -150,6 +159,7 @@ class ArrowheadPlatform {
   _setFirmwareRevision(acc) {
     const { Service, Characteristic } = this.api.hap;
     acc.getService(Service.AccessoryInformation).setCharacteristic(Characteristic.FirmwareRevision, this.firmwareRevision);
+    acc.context.firmwareRevision = this.firmwareRevision; // kept in the accessory cache for the next start
   }
 
   _onChange(ch) {
