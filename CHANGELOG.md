@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Fix: accessories showed Firmware 0.0 in the Home app after every Homebridge restart. Homebridge resets a cached accessory's Firmware to `0` at startup, and the panel firmware was only set once the panel connected, which HomeKit doesn't pick up. The last known panel firmware is now kept in the accessory cache and restored before the accessory is published.
+
 ## 0.4.2
 - New: the log shows which modes the security system tiles offer at startup (e.g. `Security system modes: Away, Night, Off (stayMode "night")`), so a Home app still showing the old modes can be told apart from a `stayMode` setting that didn't apply.
 - Fix: `stayMode` ignores surrounding spaces (`"night "` was rejected and fell back to Home).

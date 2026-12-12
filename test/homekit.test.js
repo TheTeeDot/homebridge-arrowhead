@@ -164,8 +164,26 @@ async function testFirmwareRevisionOnAccessories() {
   assert.strictEqual(rev('main'), '10.3.61', 'kept rather than cleared');
 }
 
+/** Homebridge resets a cached accessory's Firmware to "0" before configureAccessory; the last panel firmware is restored. */
+function testFirmwareRevisionRestoredFromCache() {
+  const { p } = makePlatform(config());
+  p.client.firmware = '10.3.61';
+  p.firmwareRevision = '10.3.61';
+  const acc = p.accessories.get('main');
+  p._setFirmwareRevision(acc);
+  assert.strictEqual(acc.context.firmwareRevision, '10.3.61', 'kept in the accessory context');
+
+  const info = acc.getService(p.api.hap.Service.AccessoryInformation);
+  info.setCharacteristic(C.FirmwareRevision, '0');      // what Homebridge does on the next start
+  const { ArrowheadPlatform: P } = require('../src/platform');
+  const next = new P(silentLog(), { host: '127.0.0.1' }, { ...p.api, on() {} });
+  next.configureAccessory(acc);
+  assert.strictEqual(info.vals.get(C.FirmwareRevision), '10.3.61', 'published with the last known firmware, not 0');
+}
+
 (async () => {
   try {
+    testFirmwareRevisionRestoredFromCache();
     testStayShownAsHome();
     await testStayShownAsNight();
     testStayModeValidation();
