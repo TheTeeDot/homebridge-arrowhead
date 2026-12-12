@@ -19,7 +19,7 @@ Object.assign(Characteristic.SecuritySystemCurrentState, { STAY_ARM: 0, AWAY_ARM
 Object.assign(Characteristic.SecuritySystemTargetState, { STAY_ARM: 0, AWAY_ARM: 1, NIGHT_ARM: 2, DISARM: 3 });
 
 class PlatformAccessory {
-  constructor(n, u) { this.displayName = n; this.UUID = u; this.services = [new Service.AccessoryInformation()]; }
+  constructor(n, u) { this.displayName = n; this.UUID = u; this.context = {}; this.services = [new Service.AccessoryInformation()]; }
   getService(T) { return this.services.find((s) => s instanceof T); }
   getServiceById(T, sub) { return this.services.find((s) => s instanceof T && s.subtype === sub); }
   addService(T, name, sub) { const s = new T(name, sub); this.services.push(s); return s; }
