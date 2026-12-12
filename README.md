@@ -2,7 +2,12 @@
 
 Homebridge plugin for **Arrowhead ECi Series** alarm panels over Serial-over-IP (plain TCP, default port 9000).
 Maintained by [@theteedot](https://github.com/theteedot). Ported from [thanoskas/arrowhead_alarm](https://github.com/thanoskas/arrowhead_alarm) (Home Assistant integration, MIT).
-The wire protocol here is taken from that project's source and its real-capture tests - but **this plugin has not yet been run against a physical panel**. Test with the alarm disarmed and treat it as a convenience, never your only way to arm or to be notified.
+Tested against a real Arrowhead ECi panel (firmware 10.3.61, MODE 4) since 0.4.3. As with any alarm integration, treat it as a convenience, never your only way to arm or to be notified.
+
+## Requirements
+- Node.js 22, 24 or 26 (current LTS releases; 18 and 20 still work but are end of life)
+- Homebridge 1.8 or later, including Homebridge 2.x
+- An ECi panel with Serial over IP enabled (see below)
 
 ## Panel setup
 - `P201E4E` - enable **Serial over IP**; note IP and port.
@@ -60,12 +65,14 @@ The plugin sends a keep-alive `STATUS` only when it has been idle for `pollInter
 npm run check
 npm test     # mock panel replaying the real captures + fake-HAP platform smoke test
 ```
-See `PROGRESS.md` for the analysis log and open questions.
 
-## Install from GitHub
+## Install
+Search for **Arrowhead ECi Alarm** in the Plugins tab of the Homebridge UI, or:
 ```
+sudo npm install -g homebridge-arrowhead
+# or straight from GitHub / a release tarball:
 sudo npm install -g github:theteedot/homebridge-arrowhead
-# or from a release tarball:
-sudo npm install -g ./homebridge-arrowhead-0.4.3.tgz
+sudo npm install -g ./homebridge-arrowhead-0.4.4.tgz
 ```
+Then configure it in the plugin settings in the Homebridge UI. The plugin stays idle until a panel IP address is set.
 The platform name in `config.json` stays `"platform": "ArrowheadECi"`.

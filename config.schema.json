@@ -19,7 +19,9 @@
       "port": {
         "title": "Port",
         "type": "integer",
-        "default": 9000
+        "default": 9000,
+        "minimum": 1,
+        "maximum": 65535
       },
       "userPin": {
         "title": "User number and PIN",
