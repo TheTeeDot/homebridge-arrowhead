@@ -2,7 +2,7 @@
 
 Homebridge plugin for **Arrowhead ECi Series** alarm panels over Serial-over-IP (plain TCP, default port 9000).
 Maintained by [@theteedot](https://github.com/theteedot). Ported from [thanoskas/arrowhead_alarm](https://github.com/thanoskas/arrowhead_alarm) (Home Assistant integration, MIT).
-The wire protocol here is taken from that project's source and its real-capture tests - but **this plugin has not yet been run against a physical panel**. Test with the alarm disarmed and treat it as a convenience, never your only way to arm or to be notified.
+The wire protocol here is taken from that project's source and its real-capture tests. Test with the alarm disarmed and treat it as a convenience, never your only way to arm or to be notified.
 
 ## Panel setup
 - `P201E4E` - enable **Serial over IP**; note IP and port.
