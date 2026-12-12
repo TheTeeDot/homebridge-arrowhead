@@ -2,7 +2,7 @@
 
 Homebridge plugin for **Arrowhead ECi Series** alarm panels over Serial-over-IP (plain TCP, default port 9000).
 Maintained by [@theteedot](https://github.com/theteedot). Ported from [thanoskas/arrowhead_alarm](https://github.com/thanoskas/arrowhead_alarm) (Home Assistant integration, MIT).
-Tested against a real Arrowhead ECi panel (firmware 10.3.61, MODE 4) since 0.4.3. As with any alarm integration, treat it as a convenience, never your only way to arm or to be notified.
+The wire protocol here is taken from that project's source and its real-capture tests, and the plugin has been tested against a real Arrowhead ECi panel (firmware 10.3.61, MODE 4) since 0.4.3. Test with the alarm disarmed and treat it as a convenience, never your only way to arm or to be notified.
 
 ## Requirements
 - Node.js 22, 24 or 26 (current LTS releases; 18 and 20 still work but are end of life)
