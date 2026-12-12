@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.3
 - Fix: accessories showed Firmware 0.0 in the Home app after every Homebridge restart. Homebridge resets a cached accessory's Firmware to `0` at startup, and the panel firmware was only set once the panel connected, which HomeKit doesn't pick up. The last known panel firmware is now kept in the accessory cache and restored before the accessory is published.
 
 ## 0.4.2

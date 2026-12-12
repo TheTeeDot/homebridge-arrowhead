@@ -1,7 +1,7 @@
 {
   "name": "homebridge-arrowhead",
   "displayName": "Arrowhead ECi Alarm",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "Homebridge plugin for Arrowhead ECi Series alarm panels (Serial over IP). Areas, zones and outputs in HomeKit.",
   "license": "MIT",
   "author": {
