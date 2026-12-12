@@ -1,4 +1,8 @@
 'use strict';
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 theteedot
+// Portions ported from arrowhead_alarm, Copyright (c) 2024 Thanos Kasolas - Smart Home Hellas (MIT).
+// https://github.com/thanoskas/arrowhead_alarm - see LICENSE for the full notice.
 const net = require('net');
 const { EventEmitter } = require('events');
 const { TERMINATOR, classify, CMD, MATCH, parseFirmware, supportsMode4, parseList, parseUserPin } = require('./protocol');

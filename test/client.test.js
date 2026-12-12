@@ -1,4 +1,8 @@
 'use strict';
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 theteedot
+// Portions ported from arrowhead_alarm, Copyright (c) 2024 Thanos Kasolas - Smart Home Hellas (MIT).
+// https://github.com/thanoskas/arrowhead_alarm - see LICENSE for the full notice.
 // Mock ECi panel replaying the "real capture" sequences found in the HA integration's tests.
 const net = require('net');
 const assert = require('assert');

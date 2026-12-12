@@ -1,4 +1,6 @@
 'use strict';
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 theteedot
 
 function ensureService(accessory, ServiceType, name, subtype) {
   const svc = (subtype ? accessory.getServiceById(ServiceType, subtype) : accessory.getService(ServiceType))

@@ -76,3 +76,9 @@ sudo npm install -g ./homebridge-arrowhead-0.4.4.tgz
 ```
 Then configure it in the plugin settings in the Homebridge UI. The plugin stays idle until a panel IP address is set.
 The platform name in `config.json` stays `"platform": "ArrowheadECi"`.
+
+## Credits and license
+- Released under the [MIT License](LICENSE).
+- The ECi protocol handling (command syntax, event and reply formats) and the panel capture sequences used in the tests are ported from [arrowhead_alarm](https://github.com/thanoskas/arrowhead_alarm), the Home Assistant integration by Thanos Kasolas - Smart Home Hellas, used under its MIT License. Its copyright and license notice are reproduced in [LICENSE](LICENSE). Thank you to that project for documenting the protocol.
+- Panel programming locations are cited from the Arrowhead ECi installation manual (V10.3.43).
+- This is an independent community project, not affiliated with or endorsed by Arrowhead Alarm Products. "Arrowhead" and "ECi" are used only to identify the compatible hardware.
