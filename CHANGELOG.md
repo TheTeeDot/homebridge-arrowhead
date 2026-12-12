@@ -5,6 +5,7 @@
 - Fix: a hand-edited config with an out-of-range or non-numeric `port`, or `areas`, `zones` or `outputs` that aren't lists, crashed Homebridge at startup. A bad `port` now disables the plugin with an error in the log; a setting that isn't a list is ignored with a warning; zones without a number are skipped.
 - Fix: an error while handling a panel event or the post-connect sync is now logged instead of escaping as an unhandled exception.
 - Fix: a blank `host` (only spaces) is treated as not configured, so the plugin stays idle instead of connecting to the local machine.
+- Licensing: LICENSE now carries the full MIT text and the full MIT notice of [arrowhead_alarm](https://github.com/thanoskas/arrowhead_alarm), whose protocol handling and captures this plugin ports; source files carry SPDX and attribution headers; README has a Credits and license section and a non-affiliation note.
 - Docs: install from npm or the Homebridge UI; Node.js 22, 24 and 26 and Homebridge 1.8+ / 2.x listed as requirements.
 
 ## 0.4.3

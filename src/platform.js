@@ -1,4 +1,6 @@
 'use strict';
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 theteedot
 const { ArrowheadClient } = require('./client');
 const { firmwareRevision } = require('./protocol');
 const { PanelState } = require('./state');

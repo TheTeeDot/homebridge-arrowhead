@@ -1,4 +1,8 @@
 'use strict';
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 theteedot
+// Portions ported from arrowhead_alarm, Copyright (c) 2024 Thanos Kasolas - Smart Home Hellas (MIT).
+// https://github.com/thanoskas/arrowhead_alarm - see LICENSE for the full notice.
 /**
  * Arrowhead ECi wire protocol (Serial-over-IP, TCP :9000, newline-terminated ASCII).
  * Ported from thanoskas/arrowhead_alarm `arrowhead_client.py` and its "real capture" tests.
