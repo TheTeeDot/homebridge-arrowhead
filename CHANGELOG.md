@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.5
 - Publishing: a published GitHub release now publishes the package to npm from GitHub Actions (`.github/workflows/publish.yml`), using npm trusted publishing with provenance, after the tests pass on Node 24 and 26 and the release tag matches the package version.
 - `package.json` repository, homepage and issue links use the exact GitHub owner name `TheTeeDot`, which npm trusted publishing requires.
 

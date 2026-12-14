@@ -72,7 +72,7 @@ Search for **Arrowhead ECi Alarm** in the Plugins tab of the Homebridge UI, or:
 sudo npm install -g homebridge-arrowhead
 # or straight from GitHub / a release tarball:
 sudo npm install -g github:theteedot/homebridge-arrowhead
-sudo npm install -g ./homebridge-arrowhead-0.4.4.tgz
+sudo npm install -g ./homebridge-arrowhead-0.4.5.tgz
 ```
 Then configure it in the plugin settings in the Homebridge UI. The plugin stays idle until a panel IP address is set.
 The platform name in `config.json` stays `"platform": "ArrowheadECi"`.
