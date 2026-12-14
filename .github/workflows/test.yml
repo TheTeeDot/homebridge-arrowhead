@@ -18,7 +18,7 @@ jobs:
       matrix:
         # Pinned runner image: `ubuntu-latest` moves to Ubuntu 26.04 between 2026-10-19 and 2026-11-19.
         os: [ubuntu-24.04]
-        node: [18, 20, 22, 24, 26]
+        node: [22, 24, 26]
         include:
           # Also try the new Ubuntu 26.04 image ahead of the migration.
           - { os: ubuntu-26.04, node: 22 }
