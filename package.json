@@ -8,13 +8,13 @@
     "name": "theteedot",
     "url": "https://github.com/theteedot"
   },
-  "homepage": "https://github.com/theteedot/homebridge-arrowhead#readme",
+  "homepage": "https://github.com/TheTeeDot/homebridge-arrowhead#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/theteedot/homebridge-arrowhead.git"
+    "url": "git+https://github.com/TheTeeDot/homebridge-arrowhead.git"
   },
   "bugs": {
-    "url": "https://github.com/theteedot/homebridge-arrowhead/issues"
+    "url": "https://github.com/TheTeeDot/homebridge-arrowhead/issues"
   },
   "keywords": [
     "homebridge-plugin",
