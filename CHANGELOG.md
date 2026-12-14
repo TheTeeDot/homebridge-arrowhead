@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 - `engines.node` is now `^22.20.0 || ^24.0.0 || ^26.0.0`. Node 18 and 20 are end of life, Homebridge 2.x needs Node 22.12 or later, and the HAP-NodeJS 2.4 beta it bundles needs 22.20 or later. CI no longer tests Node 18 and 20.
 - Checked with Apple's 27.3 releases and Homebridge 2.6.0-beta.22 (HAP-NodeJS 2.4.0-beta.23): no code changes needed.
 
