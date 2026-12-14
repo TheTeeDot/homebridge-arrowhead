@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- Publishing: a published GitHub release now publishes the package to npm from GitHub Actions (`.github/workflows/publish.yml`), using npm trusted publishing with provenance, after the tests pass on Node 24 and 26 and the release tag matches the package version.
+- `package.json` repository, homepage and issue links use the exact GitHub owner name `TheTeeDot`, which npm trusted publishing requires.
+
 ## 0.4.4
 - Tested against a real Arrowhead ECi panel (firmware 10.3.61, MODE 4). The README no longer says the plugin is untested.
 - Fix: a hand-edited config with an out-of-range or non-numeric `port`, or `areas`, `zones` or `outputs` that aren't lists, crashed Homebridge at startup. A bad `port` now disables the plugin with an error in the log; a setting that isn't a list is ignored with a warning; zones without a number are skipped.
