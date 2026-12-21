@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.1
+- Checked with the final Homebridge 2.6.0 (HAP-NodeJS 2.4.0): no code changes needed. Its Node requirement (`^22.20.0 || ^24 || ^26`) matches the plugin's since 0.5.0.
+- Security: zone events for numbers outside 1-248 (the most an ECi panel has) are now ignored. The panel link is plain TCP without authentication, so a device on the network that spoofed the panel could send events for hundreds of thousands of made-up zones, and each one stayed in memory until Homebridge restarted. Zone discovery skips such numbers too, and config zones outside 1-248 are skipped.
+- Security: `outputs` entries that aren't whole numbers from 1 to 32 are ignored with a warning. A hand-edited entry was sent to the panel as part of an `OUTPUTON` command, so text with a line break in it could send a second command.
+- Fix: after a zone discovery that only partly succeeded, the retry on the next reconnect logged `Duplicate zone N in config ignored` for every zone the first attempt had found.
+- Fix: a hand-edited `pollIntervalSeconds`, `commandTimeoutMs`, `commandSettleMs` or `disconnectWarnSeconds` that isn't a number in range now falls back to its default with a warning. A negative keep-alive interval sent `STATUS` every second, and text turned the keep-alive off. The settings form now shows the upper limits too.
+
 ## 0.5.0
 - `engines.node` is now `^22.20.0 || ^24.0.0 || ^26.0.0`. Node 18 and 20 are end of life, Homebridge 2.x needs Node 22.12 or later, and the HAP-NodeJS 2.4 beta it bundles needs 22.20 or later. CI no longer tests Node 18 and 20.
 - Checked with Apple's 27.3 releases and Homebridge 2.6.0-beta.22 (HAP-NodeJS 2.4.0-beta.23): no code changes needed.
