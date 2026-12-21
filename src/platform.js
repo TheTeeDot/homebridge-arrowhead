@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 theteedot
 const { ArrowheadClient } = require('./client');
-const { firmwareRevision } = require('./protocol');
+const { firmwareRevision, isZone, MAX_OUTPUT } = require('./protocol');
 const { PanelState } = require('./state');
 const { MainPanelAccessory, AreaAccessory, ZoneAccessory, OutputAccessory, BypassAccessory,
         KeypadAlarmAccessory, SystemAccessory } = require('./accessories');
@@ -95,7 +95,7 @@ class ArrowheadPlatform {
     this.log.info(`Security system modes: ${this.stayMode === 'night' ? 'Away, Night, Off' : 'Home, Away, Off'} (stayMode "${this.stayMode}")`);
     const areas = this._list('areas').map(Number).filter((a) => Number.isInteger(a) && a > 0);
     this.areas = [...new Set(areas.length ? areas : [1])];
-    const zones = this._list('zones').filter((z) => z && Number.isInteger(+z.number) && +z.number > 0).map((z) => ({ number: +z.number, name: z.name || `Zone ${z.number}`, type: z.type || 'contact', area: z.area }));
+    const zones = this._list('zones').filter((z) => z && isZone(+z.number)).map((z) => ({ number: +z.number, name: z.name || `Zone ${z.number}`, type: z.type || 'contact', area: z.area }));
     const zoneAreas = {};
     for (const z of zones) if (z.area) zoneAreas[z.number] = z.area;
     this.state = new PanelState({ areas: this.areas, zoneAreas });
@@ -107,7 +107,7 @@ class ArrowheadPlatform {
     if (mainPanel) this._register('main', 'main', 'panel', `${prefix}`, MainPanelAccessory, undefined);
     if (areaPanels) for (const a of this.areas) this._register(`area:${a}`, 'area', a, `${prefix} Area ${a}`, AreaAccessory);
     for (const z of zones) this._addZone(z);
-    for (const o of this._list('outputs')) this._register(`output:${o}`, 'output', o, `${prefix} Output ${o}`, OutputAccessory);
+    for (const o of this._outputs()) this._register(`output:${o}`, 'output', o, `${prefix} Output ${o}`, OutputAccessory);
     if (c.exposeSystemSensors !== false) this._register('system', 'system', 'status', `${prefix} Panel Status`, SystemAccessory, undefined);
     if (c.exposeKeypadAlarms) {
       for (const k of ['panic', 'fire', 'medical']) this._register(`keypad:${k}`, 'keypad', k, `${prefix} ${k[0].toUpperCase() + k.slice(1)} Alarm`, KeypadAlarmAccessory, k);
@@ -119,9 +119,10 @@ class ArrowheadPlatform {
 
     this.client = new ArrowheadClient({
       host: String(c.host).trim(), port: this.port, userPin: c.userPin,
-      commandTimeoutMs: c.commandTimeoutMs || 8000, settleMs: c.commandSettleMs === undefined ? 800 : c.commandSettleMs,
-      keepAliveSeconds: c.pollIntervalSeconds || 30, log: this.log, debug: !!c.debugProtocol,
-      quietReconnects: c.quietReconnects !== false, disconnectWarnSeconds: c.disconnectWarnSeconds || 30,
+      commandTimeoutMs: this._num('commandTimeoutMs', 8000, 500, 60000),
+      settleMs: this._num('commandSettleMs', 800, 0, 5000),
+      keepAliveSeconds: this._num('pollIntervalSeconds', 30, 2, 3600), log: this.log, debug: !!c.debugProtocol,
+      quietReconnects: c.quietReconnects !== false, disconnectWarnSeconds: this._num('disconnectWarnSeconds', 30, 5, 86400),
       areas: this.areas, adaptiveKeepAlive: c.adaptiveKeepAlive !== false
     });
     // Errors in these handlers are logged, never thrown back into the socket or event loop.
@@ -137,6 +138,16 @@ class ArrowheadPlatform {
     if (!c.autoDiscoverZones) this._pruneStale();
   }
 
+  /** A numeric setting, or its default with a warning when it is not a number from min to max (e.g. hand-edited config.json). */
+  _num(key, def, min, max) {
+    const v = this.config[key];
+    if (v === undefined || v === null || v === '') return def;
+    const n = Number(v);
+    if (Number.isFinite(n) && n >= min && n <= max) return n;
+    this.log.warn(`Config "${key}" should be a number from ${min} to ${max}; using ${def} instead of ${JSON.stringify(v)}`);
+    return def;
+  }
+
   /** A config list, or [] with a warning if the setting is not a list (e.g. hand-edited config.json). */
   _list(key) {
     const v = this.config[key];
@@ -144,6 +155,17 @@ class ArrowheadPlatform {
     if (Array.isArray(v)) return v;
     this.log.warn(`Config "${key}" should be a list (e.g. [1, 2]); ignoring ${JSON.stringify(v)}`);
     return [];
+  }
+
+  /** Output numbers 1-32. Anything else is skipped: it would be sent to the panel as part of an OUTPUTON command. */
+  _outputs() {
+    const out = [];
+    for (const o of this._list('outputs')) {
+      const n = typeof o === 'string' && /^\s*\d+\s*$/.test(o) ? Number(o) : o;
+      if (Number.isInteger(n) && n >= 1 && n <= MAX_OUTPUT) out.push(n);
+      else this.log.warn(`Output ${JSON.stringify(o)} ignored: outputs must be whole numbers from 1 to ${MAX_OUTPUT}`);
+    }
+    return out;
   }
 
   _addZone(z) {
@@ -166,9 +188,11 @@ class ArrowheadPlatform {
       for (const area of this.areas) {
         const zs = await this.client.queryZones(area);
         for (const n of zs) {
+          if (!isZone(n)) continue;                         // not a zone number an ECi panel can have
           this.state.addZoneArea(n, area);                  // add, don't replace: zones can be in several areas
           if (known.has(n)) continue;
           known.add(n);
+          if (this.handlers.has(`zone:${n}`)) continue;     // added by an earlier, partial discovery
           this._addZone({ number: n, name: `Zone ${String(n).padStart(3, '0')}`, type: 'contact', area });
         }
       }

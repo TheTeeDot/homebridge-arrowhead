@@ -12,6 +12,11 @@
  */
 
 const TERMINATOR = '\n';
+// ECi panels have at most 248 zones and 32 outputs. A zone number outside 1-248 is ignored rather than tracked, so a
+// spoofed or corrupt stream of zone events (plain TCP, no auth) can't grow the plugin's state without limit.
+const MAX_ZONE = 248;
+const MAX_OUTPUT = 32;
+const isZone = (n) => Number.isInteger(n) && n >= 1 && n <= MAX_ZONE;
 
 // Zone event prefixes - longest first so ZBYR is not consumed by ZBY, ZTR by ZT, etc.
 // [prefix, field, value]; field null = recognised but unused.
@@ -48,8 +53,9 @@ function classify(line) {
 
   for (const [code, field, value] of ZONE_CODES) {
     if (t.startsWith(code) && /^\d+$/.test(t.slice(code.length))) {
-      if (!field) return { kind: 'event', event: null, text: t };
-      return { kind: 'event', text: t, event: { type: 'zone', zone: parseInt(t.slice(code.length), 10), [field]: value } };
+      const zone = parseInt(t.slice(code.length), 10);
+      if (!field || !isZone(zone)) return { kind: 'event', event: null, text: t };
+      return { kind: 'event', text: t, event: { type: 'zone', zone, [field]: value } };
     }
   }
 
@@ -163,4 +169,4 @@ function parseUserPin(userPin) {
   return { user: String(user), pin: m[2] };
 }
 
-module.exports = { TERMINATOR, classify, CMD, MATCH, parseFirmware, firmwareRevision, supportsMode4, parseList, parseUserPin };
+module.exports = { MAX_ZONE, MAX_OUTPUT, isZone, TERMINATOR, classify, CMD, MATCH, parseFirmware, firmwareRevision, supportsMode4, parseList, parseUserPin };

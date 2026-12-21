@@ -126,13 +126,15 @@
         "type": "integer",
         "default": 30,
         "minimum": 2,
+        "maximum": 3600,
         "description": "STATUS is sent only if nothing else was sent for this long. Panels with a short Serial over IP idle timeout (P25E21E) need a smaller value."
       },
       "commandTimeoutMs": {
         "title": "Command timeout (ms)",
         "type": "integer",
         "default": 8000,
-        "minimum": 500
+        "minimum": 500,
+        "maximum": 60000
       },
       "debugProtocol": {
         "title": "Log raw panel traffic",
@@ -198,6 +200,7 @@
         "type": "integer",
         "default": 800,
         "minimum": 0,
+        "maximum": 5000,
         "description": "Lets stray replies drain, as the Home Assistant integration does. Lower = faster but riskier."
       },
       "quietReconnects": {
@@ -210,7 +213,8 @@
         "title": "Warn if panel unreachable for (s)",
         "type": "integer",
         "default": 30,
-        "minimum": 5
+        "minimum": 5,
+        "maximum": 86400
       },
       "adaptiveKeepAlive": {
         "title": "Learn the panel's idle timeout",
