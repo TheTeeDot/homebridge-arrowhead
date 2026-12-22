@@ -236,7 +236,12 @@ class ArrowheadPlatform {
   }
 
   _onChange(ch) {
-    const h = (k) => this.handlers.get(k);
+    // While the panel is (re)connecting, state is rebuilt from its STATUS reply line by line, starting from "all
+    // disarmed" (state.reset). Hold HomeKit updates until the reply is complete: pushing a partial state would
+    // show the alarm as Off for a moment (and Home would alert "disarmed") until the armed line arrives.
+    // _onReady refreshes every accessory once the reply is in.
+    const live = this.client && this.client.synced;
+    const h = (k) => (live ? this.handlers.get(k) : undefined);
     const refreshSecurity = () => {
       if (h('main')) h('main').refresh();
       for (const a of this.areas) if (h(`area:${a}`)) h(`area:${a}`).refresh();

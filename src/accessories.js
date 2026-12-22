@@ -33,7 +33,7 @@ class Base {
 class SecurityAccessory extends Base {
   constructor(platform, accessory, serial, area) {
     super(platform);
-    this.area = area; // set before refresh() runs below
+    this.area = area;
     const { Service, Characteristic: C } = platform.api.hap;
     setInfo(accessory, platform.api, 'ECi Security System', serial);
     const CS = C.SecuritySystemCurrentState, T = C.SecuritySystemTargetState;
@@ -41,9 +41,15 @@ class SecurityAccessory extends Base {
     const night = platform.stayMode === 'night';
     this.stayCurrent = night ? CS.NIGHT_ARM : CS.STAY_ARM;
     this.stayTarget = night ? T.NIGHT_ARM : T.STAY_ARM;
-    this.current = CS.DISARMED;
-    this.target = T.DISARM;
     this.svc = ensureService(accessory, Service.SecuritySystem, accessory.displayName);
+    // Start from the state saved in Homebridge's accessory cache, not from "disarmed": nothing is known about the
+    // panel yet, and telling HomeKit "Off" here makes Home send a false "disarmed" alert after every restart while
+    // the alarm is armed. The first refresh comes once the panel's STATUS reply is complete (platform._onReady).
+    const cached = platform.cached.has(accessory.UUID);
+    this.current = this._fromCache(CS, { [CS.STAY_ARM]: this.stayCurrent, [CS.NIGHT_ARM]: this.stayCurrent, [CS.AWAY_ARM]: CS.AWAY_ARM,
+      [CS.ALARM_TRIGGERED]: CS.ALARM_TRIGGERED }, CS.DISARMED, cached);
+    this.target = this._fromCache(T, { [T.STAY_ARM]: this.stayTarget, [T.NIGHT_ARM]: this.stayTarget, [T.AWAY_ARM]: T.AWAY_ARM },
+      T.DISARM, cached);
     this.svc.getCharacteristic(CS)
       .setProps({ validValues: [this.stayCurrent, CS.AWAY_ARM, CS.DISARMED, CS.ALARM_TRIGGERED].sort((a, b) => a - b) })
       .onGet(this.get(() => this.current));
@@ -52,7 +58,12 @@ class SecurityAccessory extends Base {
       .onGet(this.get(() => this.target)).onSet((v) => this._set(v));
     this.svc.getCharacteristic(C.StatusTampered).onGet(this.get(() => (platform.state.system.tamper ? 1 : 0)));
     this.svc.getCharacteristic(C.StatusFault).onGet(this.get(() => this._fault()));
-    this.refresh();
+  }
+
+  /** A cached accessory's saved state value, mapped through `map` (a cached Home or Night becomes the configured stay mode). */
+  _fromCache(Char, map, fallback, cached) {
+    const v = cached ? this.svc.getCharacteristic(Char).value : undefined;
+    return Object.hasOwn(map, v) ? map[v] : fallback;
   }
 
   async _set(value) {

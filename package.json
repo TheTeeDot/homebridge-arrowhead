@@ -1,7 +1,7 @@
 {
   "name": "homebridge-arrowhead",
   "displayName": "Arrowhead ECi Alarm",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "description": "Homebridge plugin for Arrowhead ECi Series alarm panels (Serial over IP). Areas, zones and outputs in HomeKit.",
   "license": "MIT",
   "author": {
@@ -30,7 +30,7 @@
   },
   "scripts": {
     "check": "for f in src/*.js; do node --check $f || exit 1; done",
-    "test": "node test/client.test.js && node test/platform.smoke.js && node test/flap.test.js && node test/idle.test.js && node test/fixes.test.js && node test/homekit.test.js && node test/startup.test.js && node test/hardening.test.js"
+    "test": "node test/client.test.js && node test/platform.smoke.js && node test/flap.test.js && node test/idle.test.js && node test/fixes.test.js && node test/homekit.test.js && node test/startup.test.js && node test/hardening.test.js && node test/restart.test.js"
   },
   "files": [
     "src",

@@ -6,7 +6,7 @@ class Svc {
   constructor(n, name, sub) { this.type = n; this.displayName = name; this.subtype = sub; this.chars = new Map(); this.vals = new Map(); }
   getCharacteristic(k) { if (!this.chars.has(k)) this.chars.set(k, new Char()); return this.chars.get(k); }
   setCharacteristic(k, v) { this.vals.set(k, v); return this; }
-  updateCharacteristic(k, v) { this.vals.set(k, v); return this; }
+  updateCharacteristic(k, v) { this.vals.set(k, v); this.getCharacteristic(k).value = v; return this; }
 }
 const mk = (n) => class extends Svc { constructor(name, sub) { super(n, name, sub); } };
 const Service = Object.fromEntries(['AccessoryInformation', 'SecuritySystem', 'ContactSensor', 'MotionSensor', 'SmokeSensor',
