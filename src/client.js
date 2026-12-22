@@ -19,7 +19,7 @@ const redact = (line) => line.replace(/^(DISARM \S+ ).+$/, '$1****');
  *   (e.g. to STATUS) are drained rather than mistaken for the next reply - the HA integration
  *   does the same (clear queue + 0.8 s sleep).
  * - Multi-step sequences (per-area disarm: MODE 2 -> DISARM -> MODE 4) hold the mutex throughout.
- * - Exponential-backoff reconnect; STATUS keep-alive.
+ * - Exponential-backoff reconnect (reset once the panel answers the handshake); STATUS keep-alive.
  */
 class ArrowheadClient extends EventEmitter {
   constructor({ host, port = 9000, userPin, commandTimeoutMs = 8000, settleMs = 800,
@@ -61,7 +61,7 @@ class ArrowheadClient extends EventEmitter {
 
     sock.on('connect', () => {
       const gen = ++this.gen;
-      this.connected = true; this.buffer = ''; this.backoff = 1000;
+      this.connected = true; this.buffer = '';         // backoff resets once the panel has answered (see 'ready')
       this.connectedAt = Date.now(); this.closeReason = null; this.synced = false; this.lastTx = Date.now();
       clearTimeout(this.downTimer);
       this.emit('connected');                          // platform clears stale state before the STATUS dump arrives
@@ -76,6 +76,9 @@ class ArrowheadClient extends EventEmitter {
         .catch((e) => (this.connected ? this.log.warn : this.log.debug).call(this.log, `Handshake incomplete: ${e.message}`))
         .then(() => {
           if (gen !== this.gen || !this.connected) return;
+          // Reset the reconnect backoff only now: a panel (or another device on its address) that accepts the TCP
+          // connection and then drops it straight away would otherwise be reconnected to every second, forever.
+          this.backoff = 1000;
           this.synced = true;
           this.emit('ready');
         });

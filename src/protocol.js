@@ -16,6 +16,7 @@ const TERMINATOR = '\n';
 // spoofed or corrupt stream of zone events (plain TCP, no auth) can't grow the plugin's state without limit.
 const MAX_ZONE = 248;
 const MAX_OUTPUT = 32;
+const MAX_EXIT_SECONDS = 3600;
 const isZone = (n) => Number.isInteger(n) && n >= 1 && n <= MAX_ZONE;
 
 // Zone event prefixes - longest first so ZBYR is not consumed by ZBY, ZTR by ZT, etc.
@@ -47,7 +48,9 @@ const AREA_STATE = {
  *   {kind:'reply', text}
  */
 function classify(line) {
-  const t = String(line).trim();
+  // Control characters (escape sequences, lone carriage returns) are dropped: lines end up in the Homebridge log,
+  // and a device spoofing the panel must not be able to rewrite or colour log output.
+  const t = String(line).replace(/[\x00-\x1f\x7f]/g, '').trim();
   if (!t) return null;
   let m;
 
@@ -61,7 +64,10 @@ function classify(line) {
 
   // MODE 4 timing events: EDA1-30 / EDS1-30 (exit delay with seconds), EA1 / ES1 (exit delay started)
   if ((m = t.match(/^ED([AS])(\d{1,2})(?:-(\d+))?$/))) {
-    return { kind: 'event', text: t, event: { type: 'exit_delay', area: +m[2], mode: m[1] === 'A' ? 'away' : 'stay', seconds: m[3] ? +m[3] : null } };
+    // Exit delays above MAX_EXIT_SECONDS are treated as unknown: the value sets a re-check timer, and a huge one would
+    // overflow Node's timer and fire at once.
+    const seconds = m[3] && +m[3] <= MAX_EXIT_SECONDS ? +m[3] : null;
+    return { kind: 'event', text: t, event: { type: 'exit_delay', area: +m[2], mode: m[1] === 'A' ? 'away' : 'stay', seconds } };
   }
   if ((m = t.match(/^E([AS])(\d{1,2})$/))) {
     return { kind: 'event', text: t, event: { type: 'exit_delay', area: +m[2], mode: m[1] === 'A' ? 'away' : 'stay', seconds: null } };
@@ -143,6 +149,22 @@ function firmwareRevision(fw) {
   return m ? m[0] : null;
 }
 
+/**
+ * A name HomeKit accepts: letters, numbers, spaces and common punctuation, starting and ending with a letter or number
+ * (HAP-NodeJS warns otherwise, and the Home app may refuse the accessory). Unsupported characters become spaces.
+ * Returns the cleaned name, or `fallback` when nothing usable is left.
+ */
+function homeKitName(name, fallback) {
+  const cleaned = String(name === undefined || name === null ? '' : name)
+    .replace(/[^\p{L}\p{N}\p{Zs}\u2019'&!._:;()/,-]/gu, ' ')
+    .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')
+    .replace(/\s+/g, ' ')
+    .slice(0, 64)
+    .replace(/[^\p{L}\p{N}]+$/u, '')
+    .replace(/\(([^()]*)$/u, '$1');                  // "Door (main)" lost its ")" above: drop the "(" too
+  return cleaned || fallback;
+}
+
 /** MODE 4 needs firmware >= 10.3.50 */
 function supportsMode4(fw) {
   const parts = String(fw || '').match(/\d+/g);
@@ -169,4 +191,4 @@ function parseUserPin(userPin) {
   return { user: String(user), pin: m[2] };
 }
 
-module.exports = { MAX_ZONE, MAX_OUTPUT, isZone, TERMINATOR, classify, CMD, MATCH, parseFirmware, firmwareRevision, supportsMode4, parseList, parseUserPin };
+module.exports = { MAX_ZONE, MAX_OUTPUT, isZone, homeKitName, TERMINATOR, classify, CMD, MATCH, parseFirmware, firmwareRevision, supportsMode4, parseList, parseUserPin };

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.2
+- Fix: names HomeKit rejects are cleaned up before they reach HomeKit. A zone or platform `name` that ended in punctuation or used symbols (for example `Front Door (main)` or `Garage #2`) made HAP-NodeJS warn that the Home app may refuse the accessory or stop responding. Unsupported characters are now dropped (`Front Door main`, `Garage 2`) with one warning in the log saying what was changed.
+- Fix: a zone `type` other than contact, motion, smoke or leak is reported with a warning and shown as a contact sensor. Before, it was silently shown as a contact sensor with the unknown type in its model name.
+- Reliability: the reconnect backoff now resets only once the panel has answered the handshake. Before, a device that accepted the connection and dropped it at once (for example another client holding the panel's only session) was reconnected to every second without end.
+- Security: control characters in lines from the panel are dropped before they are parsed or logged, so a device spoofing the panel can't inject terminal escape sequences or overwrite lines in the Homebridge log. An exit delay above an hour is treated as unknown: it sets a re-check timer, and a huge value overflowed Node's timer so it fired at once.
+- Security: the GitHub Actions workflows pin `actions/checkout` and `actions/setup-node` to commit SHAs instead of version tags, so a moved tag can't change what runs in the npm publish job. Dependabot keeps the pins up to date.
+- Zone discovery no longer logs a failure warning when Homebridge shuts down while it is running.
+
 ## 0.5.1
 - Checked with the final Homebridge 2.6.0 (HAP-NodeJS 2.4.0): no code changes needed. Its Node requirement (`^22.20.0 || ^24 || ^26`) matches the plugin's since 0.5.0.
 - Security: zone events for numbers outside 1-248 (the most an ECi panel has) are now ignored. The panel link is plain TCP without authentication, so a device on the network that spoofed the panel could send events for hundreds of thousands of made-up zones, and each one stayed in memory until Homebridge restarted. Zone discovery skips such numbers too, and config zones outside 1-248 are skipped.
