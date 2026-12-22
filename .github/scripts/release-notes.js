@@ -5,16 +5,14 @@
 //
 // The top of the notes comes from .github/release-notes/v<version>.md when the release PR
 // adds one (an optional "Upgrading from" line, then the bullets). Without that file, the
-// version's section of CHANGELOG.md is used. The Install block, the tested-against line and
-// the "Full changes" link are added below. A notes file that already has "## Install" is
-// used as it is.
+// version's section of CHANGELOG.md is used. The tested-against line and the "Full changes"
+// link are added below. A notes file that already has a "Full changes" line is used as it is.
 'use strict';
 
 const fs = require('node:fs');
 const path = require('node:path');
 
 const REPO = 'TheTeeDot/homebridge-arrowhead';
-const PACKAGE = 'homebridge-arrowhead';
 const root = path.resolve(__dirname, '..', '..');
 
 function changelogSection(version) {
@@ -31,13 +29,11 @@ function changelogSection(version) {
 function build(version, previousTag, prNumber) {
   const notesFile = path.join(root, '.github', 'release-notes', `v${version}.md`);
   let top = fs.existsSync(notesFile) ? fs.readFileSync(notesFile, 'utf8').trim() : null;
-  if (top && /^## Install\b/m.test(top)) return top + '\n';
+  if (top && /^\*\*Full changes:\*\*/m.test(top)) return top + '\n';
   if (!top) top = changelogSection(version);
   if (!top) throw new Error(`No release notes for ${version}: add .github/release-notes/v${version}.md or a "## ${version}" section to CHANGELOG.md`);
 
-  const out = [top, '', '', '## Install', '```', `sudo npm install -g ${PACKAGE}@${version}`,
-    '# or from GitHub:', `sudo npm install -g github:${REPO}#v${version}`, '```',
-    'Tested against a real Arrowhead ECi panel (firmware 10.3.61, MODE 4).'];
+  const out = [top, '', 'Tested against a real Arrowhead ECi panel (firmware 10.3.61, MODE 4).'];
   if (previousTag) {
     const merged = prNumber ? ` (merged in #${prNumber})` : '';
     out.push('', `**Full changes:** https://github.com/${REPO}/compare/${previousTag}...v${version}${merged}`);
