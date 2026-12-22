@@ -2,13 +2,14 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 theteedot
 const { ArrowheadClient } = require('./client');
-const { firmwareRevision, isZone, MAX_OUTPUT } = require('./protocol');
+const { firmwareRevision, isZone, homeKitName, MAX_OUTPUT } = require('./protocol');
 const { PanelState } = require('./state');
 const { MainPanelAccessory, AreaAccessory, ZoneAccessory, OutputAccessory, BypassAccessory,
         KeypadAlarmAccessory, SystemAccessory } = require('./accessories');
 
 const PLUGIN_NAME = 'homebridge-arrowhead';
 const PLATFORM_NAME = 'ArrowheadECi';
+const ZONE_TYPES = ['contact', 'motion', 'smoke', 'leak'];
 
 class ArrowheadPlatform {
   constructor(log, config, api) {
@@ -36,7 +37,7 @@ class ArrowheadPlatform {
         if (this.client) this.client.stop();
       }
     });
-    api.on('shutdown', () => { this.client && this.client.stop(); for (const t of this.timers.values()) clearTimeout(t); });
+    api.on('shutdown', () => { this.shuttingDown = true; this.client && this.client.stop(); for (const t of this.timers.values()) clearTimeout(t); });
   }
 
   configureAccessory(accessory) {
@@ -83,7 +84,7 @@ class ArrowheadPlatform {
 
   _start() {
     const c = this.config;
-    const prefix = c.name || 'Alarm';
+    const prefix = this._name(c.name, 'Alarm', 'name');
     this.phoneLineFault = c.phoneLineFault !== false;
     this.exposePhoneLineSensor = c.exposePhoneLineSensor !== false;
     this.stayMode = c.stayMode === undefined ? 'home' : String(c.stayMode).trim().toLowerCase();
@@ -95,7 +96,9 @@ class ArrowheadPlatform {
     this.log.info(`Security system modes: ${this.stayMode === 'night' ? 'Away, Night, Off' : 'Home, Away, Off'} (stayMode "${this.stayMode}")`);
     const areas = this._list('areas').map(Number).filter((a) => Number.isInteger(a) && a > 0);
     this.areas = [...new Set(areas.length ? areas : [1])];
-    const zones = this._list('zones').filter((z) => z && isZone(+z.number)).map((z) => ({ number: +z.number, name: z.name || `Zone ${z.number}`, type: z.type || 'contact', area: z.area }));
+    const zones = this._list('zones').filter((z) => z && isZone(+z.number)).map((z) => ({
+      number: +z.number, name: this._name(z.name, `Zone ${z.number}`, `zone ${z.number} name`), type: this._zoneType(z), area: z.area
+    }));
     const zoneAreas = {};
     for (const z of zones) if (z.area) zoneAreas[z.number] = z.area;
     this.state = new PanelState({ areas: this.areas, zoneAreas });
@@ -136,6 +139,22 @@ class ArrowheadPlatform {
     this.client.on('ready', guard('Panel sync', () => this._onReady()));
     this.client.start();
     if (!c.autoDiscoverZones) this._pruneStale();
+  }
+
+  /** A name HomeKit accepts (see protocol.homeKitName), with a warning when the configured one had to be changed. */
+  _name(name, fallback, what) {
+    const clean = homeKitName(name, fallback);
+    if (name !== undefined && name !== null && name !== '' && clean !== name) {
+      this.log.warn(`Config ${what} ${JSON.stringify(name)} shown in HomeKit as "${clean}": HomeKit names must start and end with a letter or number and use only letters, numbers, spaces and common punctuation`);
+    }
+    return clean;
+  }
+
+  _zoneType(z) {
+    if (z.type === undefined || z.type === null || z.type === '') return 'contact';
+    if (ZONE_TYPES.includes(z.type)) return z.type;
+    this.log.warn(`Zone ${z.number} type ${JSON.stringify(z.type)} is not one of ${ZONE_TYPES.join(', ')}; using contact`);
+    return 'contact';
   }
 
   /** A numeric setting, or its default with a warning when it is not a number from min to max (e.g. hand-edited config.json). */
@@ -202,6 +221,7 @@ class ArrowheadPlatform {
       // re-found may still exist, and removing them would lose their HomeKit rooms and automations.
       this._pruneStale();
     } catch (e) {
+      if (this.shuttingDown) return;                      // the client was stopped by Homebridge's shutdown
       this.log.warn(`Zone discovery failed: ${e.message}. Keeping previously discovered zones; will retry on the next reconnect.`);
     } finally {
       this.discovering = false;
