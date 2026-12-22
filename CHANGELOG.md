@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.5.3
+- Fix: restarting the plugin (for example its child bridge) or reconnecting to the panel while the alarm was armed could make the Home app send a false "disarmed" notification, with the tile going back to armed moments later. At startup the plugin set the security system to Off before it had heard from the panel, and while the panel's status reply was arriving line by line it could send HomeKit a partial state (Off) before the line saying the area was armed. The security system now keeps the state saved in Homebridge's accessory cache at startup, and HomeKit is updated only once the panel's status reply is complete, with one update for each accessory.
+
 ## 0.5.2
 - Fix: names HomeKit rejects are cleaned up before they reach HomeKit. A zone or platform `name` that ended in punctuation or used symbols (for example `Front Door (main)` or `Garage #2`) made HAP-NodeJS warn that the Home app may refuse the accessory or stop responding. Unsupported characters are now dropped (`Front Door main`, `Garage 2`) with one warning in the log saying what was changed.
 - Fix: a zone `type` other than contact, motion, smoke or leak is reported with a warning and shown as a contact sensor. Before, it was silently shown as a contact sensor with the unknown type in its model name.

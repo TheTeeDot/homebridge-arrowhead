@@ -58,7 +58,7 @@ Behaviour notes
 `userPin` is `"<user number> <PIN>"` (with the space). Turn on `debugProtocol` to log every line to/from the panel (PIN is masked).
 
 ## Reconnects
-The plugin sends a keep-alive `STATUS` only when it has been idle for `pollIntervalSeconds` (default 30). If the panel keeps closing the link after the same period of silence, the plugin learns it and shortens the keep-alive automatically (`adaptiveKeepAlive`). Firmware 10.3.61 answers `STATUS` without "disarmed" / "closed zone" lines, so on every (re)connect the plugin clears its armed/open state and waits (up to 5 s) for each area's ready marker before reporting status; tiles show "No Response" until then.
+The plugin sends a keep-alive `STATUS` only when it has been idle for `pollIntervalSeconds` (default 30). If the panel keeps closing the link after the same period of silence, the plugin learns it and shortens the keep-alive automatically (`adaptiveKeepAlive`). Firmware 10.3.61 answers `STATUS` without "disarmed" / "closed zone" lines, so on every (re)connect the plugin clears its armed/open state and waits (up to 5 s) for each area's ready marker before reporting status; tiles show "No Response" until then, and HomeKit gets one update with the panel's state once its reply is complete, so a restart never shows an armed alarm as Off in passing.
 
 ## Develop
 ```
