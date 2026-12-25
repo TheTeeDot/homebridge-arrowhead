@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.4
+- Security: only code merged to `main` can be published to npm. npm trusted publishing checked the repository and workflow file name but not the branch, so a `publish.yml` pushed on any branch could have published. The publish job now runs in the GitHub environment `npm`, which only `main` may deploy to and which the npm trusted publisher requires. Publishing from a manually created GitHub release is removed: releases are made automatically when a version bump is merged.
+- Security: the publish job no longer keeps its checkout token on disk, and its fallback npm upgrade is pinned to an exact version.
+- Docs: the README warns that the panel's Serial over IP port accepts commands from anything that can reach it, and that the Home app doesn't ask for authentication before changing zone bypass, output or keypad alarm switches.
+
 ## 0.5.3
 - Fix: restarting the plugin (for example its child bridge) or reconnecting to the panel while the alarm was armed could make the Home app send a false "disarmed" notification, with the tile going back to armed moments later. At startup the plugin set the security system to Off before it had heard from the panel, and while the panel's status reply was arriving line by line it could send HomeKit a partial state (Off) before the line saying the area was armed. The security system now keeps the state saved in Homebridge's accessory cache at startup, and HomeKit is updated only once the panel's status reply is complete, with one update for each accessory.
 
