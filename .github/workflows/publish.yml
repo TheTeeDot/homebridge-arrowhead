@@ -8,19 +8,22 @@ name: publish
 # Notes come from .github/release-notes/vX.Y.Z.md, or else from CHANGELOG.md
 # (see .github/scripts/release-notes.js). Merges that don't raise the version do nothing.
 #
-# Manual: publishing a GitHub release by hand still publishes to npm, as before.
+# Retry: run this workflow by hand (workflow_dispatch) from main to finish a release that failed part way.
 #
 # Uses npm trusted publishing (OIDC), so no npm token is stored in the repo.
 # Set up once on npmjs.com: package settings > Trusted publisher > GitHub Actions,
-# repository TheTeeDot/homebridge-arrowhead, workflow file publish.yml.
+# repository TheTeeDot/homebridge-arrowhead, workflow file publish.yml, environment npm.
 # The trusted publisher is tied to this file name: keep it publish.yml.
+#
+# The publish job runs in the GitHub environment "npm", which only main may deploy to
+# (Settings > Environments > npm > Deployment branches and tags: main). With the environment
+# also named in the npm trusted publisher, a publish.yml pushed on any other branch, or run
+# from a tag, gets no npm token: only what is merged to main can be published.
 
 on:
   push:
     branches: [main]
     paths: [package.json]
-  release:
-    types: [published]
   workflow_dispatch: # retry a release that failed part way, from main
 
 permissions:
@@ -44,27 +47,15 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0 # tags, for the existing-release check and the compare link
+          persist-credentials: false
       - name: Decide whether to release
         id: plan
         env:
-          EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
-          TAG: ${{ github.event.release.tag_name }}
-          PRERELEASE: ${{ github.event.release.prerelease }}
           HEAD_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           version=$(node -p "require('./package.json').version")
           echo "version=$version" >> "$GITHUB_OUTPUT"
-
-          if [ "$EVENT" = "release" ]; then
-            if [ "${TAG#v}" != "$version" ]; then
-              echo "::error::Release tag $TAG does not match package.json version $version"
-              exit 1
-            fi
-            echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
-            echo "go=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
 
           if [ "$REF" != "refs/heads/main" ]; then
             echo "::error::Releases are only made from main"
@@ -85,7 +76,7 @@ jobs:
           echo "Releasing v$version (previous $previous${pr:+, PR #$pr})"
 
       - name: Check the release notes build
-        if: steps.plan.outputs.go == 'true' && github.event_name != 'release'
+        if: steps.plan.outputs.go == 'true'
         env:
           VERSION: ${{ steps.plan.outputs.version }}
           PREVIOUS: ${{ steps.plan.outputs.previous_tag }}
@@ -104,6 +95,8 @@ jobs:
         node: [24, 26]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: ${{ matrix.node }}
@@ -115,8 +108,9 @@ jobs:
     if: needs.prepare.outputs.go == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    environment: npm # only main may deploy to it; named in the npm trusted publisher (see top)
     permissions:
-      contents: write # create the tag and GitHub release (automatic releases only)
+      contents: write # create the tag and GitHub release
       id-token: write # npm trusted publishing (OIDC) and provenance
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
@@ -125,6 +119,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0
+          persist-credentials: false # the job holds a write token and an npm OIDC token; gh gets GH_TOKEN below
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 24
@@ -133,7 +128,7 @@ jobs:
       - name: Ensure npm supports trusted publishing (11.5.1 or later)
         run: |
           if ! node -e "const [a,b,c]=process.argv[1].split('.').map(Number);process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)" "$(npm --version)"; then
-            npm install -g npm@^11.5.1
+            npm install -g npm@11.21.3 # exact version: this job can publish
           fi
           npm --version
 
@@ -159,10 +154,7 @@ jobs:
             npm publish "./$FILE" --provenance --access public
           fi
 
-      # A release created with GITHUB_TOKEN doesn't start this workflow again,
-      # so this doesn't publish twice.
       - name: Create tag and GitHub release
-        if: github.event_name != 'release'
         env:
           GH_TOKEN: ${{ github.token }}
           FILE: ${{ steps.pack.outputs.file }}
